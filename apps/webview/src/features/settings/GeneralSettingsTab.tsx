@@ -5,6 +5,7 @@ import { SegmentThumb } from '../../components/common/SegmentThumb.js'
 import { Icon } from '../../ui/Icon.js'
 import { THEME_PREFERENCE_OPTIONS } from '../../app/ui-preferences.js'
 import { AboutSection } from './AboutSection.js'
+import { LegacyMigrationNotice } from './LegacyMigrationNotice.js'
 import { formatSettingValue } from './settings-values.js'
 import {
   GeneralSettingRow,
@@ -94,6 +95,7 @@ export function GeneralSettingsTab(input: GeneralSettingsTabProps): ReactElement
       aria-labelledby="dsh-settings-tab-general"
       aria-label={t('settings.generalAria')}
     >
+      <LegacyMigrationNotice t={t} />
       <AboutSection
         t={t}
         extensionVersion={settingsState?.value?.extensionVersion}

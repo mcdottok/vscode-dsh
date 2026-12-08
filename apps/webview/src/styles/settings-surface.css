@@ -490,6 +490,66 @@ html[data-dsh-theme='dark']:has(body:is(.vscode-dark, .vscode-high-contrast)) .d
   gap: 16px;
 }
 
+.dsh-app .dsh-settings #dsh-settings-panel-general .dsh-settings__legacy-migration {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--dsh-warning) 35%, var(--stg-line));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--dsh-warning) 9%, var(--stg-card));
+}
+
+.dsh-app .dsh-settings #dsh-settings-panel-general .dsh-settings__legacy-migration-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--dsh-text);
+}
+
+.dsh-app .dsh-settings #dsh-settings-panel-general .dsh-settings__legacy-migration-icon {
+  flex: none;
+  color: var(--dsh-warning);
+}
+
+.dsh-app .dsh-settings #dsh-settings-panel-general .dsh-settings__legacy-migration-title {
+  font-size: var(--dsh-font-size-sm);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.dsh-app .dsh-settings #dsh-settings-panel-general .dsh-settings__legacy-migration-body {
+  margin: 0;
+  color: var(--dsh-muted);
+  font-size: var(--dsh-font-size-xs);
+  line-height: 1.55;
+}
+
+.dsh-app .dsh-settings #dsh-settings-panel-general .dsh-settings__legacy-migration-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-block-start: 2px;
+}
+
+.dsh-app .dsh-settings #dsh-settings-panel-general .dsh-settings__legacy-migration-action {
+  min-height: 28px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--dsh-primary);
+  color: var(--dsh-primary-text);
+  font-size: var(--dsh-font-size-xs);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.dsh-app
+  .dsh-settings
+  #dsh-settings-panel-general
+  .dsh-settings__legacy-migration-action:hover:not(:disabled) {
+  background: var(--dsh-primary-hover);
+}
+
 .dsh-app .dsh-settings #dsh-settings-panel-general .dsh-settings__about {
   padding-block-end: 10px;
   border-block-end: 1px solid var(--stg-line-soft);

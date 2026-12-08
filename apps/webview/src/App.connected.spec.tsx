@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { StrictMode, type ReactElement } from 'react'
 import type { HostMessage, FeatureHostMessage, WebviewRequest } from '@dsh-vscode/webview-protocol'
 import type { SubagentView } from '@dsh-vscode/domain'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppState, AppStore, DshSettingsSnapshot, OpenFileCandidate } from './app/store.js'
 import type * as StoreModule from './app/store.js'
 
@@ -617,6 +617,10 @@ describe('App connected rendering', () => {
     },
     30_000,
   )
+
+  beforeEach(() => {
+    window.localStorage.setItem('dsh-legacy-migration-notice-dismissed', '1')
+  })
 
   afterEach(() => {
     cleanup()
@@ -1607,6 +1611,27 @@ describe('App connected rendering', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show notifications (1)' }))
     const notices = within(screen.getByRole('dialog', { name: 'Notifications' }))
     expect(notices.getByText('Some session events are unavailable')).toBeDefined()
+  })
+
+  it('shows a dismissible legacy migration reminder in the notification bell by default', () => {
+    window.localStorage.removeItem('dsh-legacy-migration-notice-dismissed')
+    const openLink = vi.fn<AppStore['openLink']>().mockResolvedValue()
+    currentStore = {
+      ...storeFor(connectedState(true)),
+      openLink,
+    }
+    render(<App />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show notifications (1)' }))
+    const notices = within(screen.getByRole('dialog', { name: 'Notifications' }))
+    expect(notices.getByText('Extension renamed to DSH Coding For Vscode')).toBeDefined()
+    fireEvent.click(notices.getByRole('button', { name: 'Open Marketplace' }))
+    expect(openLink).toHaveBeenCalledWith(
+      'https://marketplace.visualstudio.com/items?itemName=mcdottok.dsh-coding-for-vscode',
+    )
+    fireEvent.click(notices.getByRole('button', { name: 'Dismiss migration notice' }))
+    expect(screen.queryByRole('button', { name: /^Show notifications/ })).toBeNull()
+    expect(window.localStorage.getItem('dsh-legacy-migration-notice-dismissed')).toBe('1')
   })
 
   it('shows the VSIX release date and download action inside the notification bell', () => {

@@ -587,11 +587,21 @@ describe('SettingsDrawer', () => {
     expect(within(panel).queryByRole('region', { name: 'Connection source' })).toBeNull()
     expect(within(panel).queryByText('Environment details')).toBeNull()
     expect(within(panel).queryByRole('region', { name: 'Editor integration' })).toBeNull()
+    const migration = within(panel).getByRole('region', {
+      name: 'This extension has been renamed and republished',
+    })
+    const marketplaceLink = within(migration).getByRole('link', {
+      name: 'Install DSH Coding For Vscode on Marketplace',
+    })
+    expect(marketplaceLink.getAttribute('href')).toBe(
+      'https://marketplace.visualstudio.com/items?itemName=mcdottok.dsh-coding-for-vscode',
+    )
     const about = within(panel).getByRole('region', { name: 'About' })
     const interfaceSettings = within(panel).getByRole('region', { name: 'Interface settings' })
     const preferences = within(panel).getByRole('region', { name: 'DSH preferences' })
     const position = (element: Element): number => Array.from(panel.children).indexOf(element)
 
+    expect(position(about)).toBe(position(migration) + 1)
     expect(position(interfaceSettings)).toBe(position(about) + 1)
     expect(position(preferences)).toBe(position(interfaceSettings) + 1)
     expect(within(interfaceSettings).getByRole('group', { name: 'Interface language' })).toBeDefined()

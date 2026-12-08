@@ -1,5 +1,24 @@
 const WELCOME_DISMISSED_KEY = 'dsh-welcome-dismissed'
 const RUNTIME_UPDATE_DISMISSED_KEY = 'dsh-runtime-update-dismissed-version'
+const LEGACY_MIGRATION_DISMISSED_KEY = 'dsh-legacy-migration-notice-dismissed'
+
+export function legacyMigrationNoticeWasDismissed(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    return window.localStorage.getItem(LEGACY_MIGRATION_DISMISSED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function rememberLegacyMigrationNoticeDismissal(): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(LEGACY_MIGRATION_DISMISSED_KEY, '1')
+  } catch {
+    // A restricted Webview storage area should not block dismissing the notice.
+  }
+}
 
 export function welcomeWasDismissed(): boolean {
   if (typeof window === 'undefined') return false

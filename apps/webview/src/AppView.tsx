@@ -24,7 +24,13 @@ import { ApprovalCard } from './features/interactions/ApprovalCard.js'
 import { UserQuestionCard } from './features/interactions/UserQuestionCard.js'
 import { Icon } from './ui/Icon.js'
 import { TabUnderline } from './components/common/TabUnderline.js'
-import { rememberWelcomeDismissal, rememberRuntimeUpdateDismissal } from './app/dismissed-notices.js'
+import {
+  legacyMigrationNoticeWasDismissed,
+  rememberLegacyMigrationNoticeDismissal,
+  rememberRuntimeUpdateDismissal,
+  rememberWelcomeDismissal,
+} from './app/dismissed-notices.js'
+import { LEGACY_MARKETPLACE_URL } from './features/settings/LegacyMigrationNotice.js'
 import type { ModelSelection } from '@dsh-vscode/domain'
 import type { OpenFileCandidate } from './app/store.js'
 import type { useAppController } from './AppController.js'
@@ -224,7 +230,26 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
     setDismissedConnectionError(undefined)
   }
   const [dismissedTimelineNotices, setDismissedTimelineNotices] = useState<ReadonlySet<string>>(new Set())
+  const [legacyMigrationDismissed, setLegacyMigrationDismissed] = useState(legacyMigrationNoticeWasDismissed)
   const notices: AppNotice[] = []
+  if (!legacyMigrationDismissed) {
+    notices.push({
+      id: 'legacy-extension-migration',
+      tone: 'warning',
+      title: t('app.legacyMigrationTitle'),
+      message: t('app.legacyMigrationMessage'),
+      dismissLabel: t('app.dismissLegacyMigration'),
+      onDismiss: () => {
+        setLegacyMigrationDismissed(true)
+        rememberLegacyMigrationNoticeDismissal()
+      },
+      action: {
+        label: t('app.openNewMarketplaceExtension'),
+        icon: 'external-link',
+        run: () => void timelineOnOpenLink(LEGACY_MARKETPLACE_URL).catch(() => undefined),
+      },
+    })
+  }
   const extensionUpdate = state.extensionUpdate
   if (extensionUpdate !== undefined) {
     notices.push({
