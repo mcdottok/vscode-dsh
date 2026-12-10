@@ -10,19 +10,27 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const staging = await mkdtemp(path.join(os.tmpdir(), 'dsh-editor-companion-build-'))
 try {
-  // pnpm 11 不再导出 npm_execpath；按候选路径回退，保持 pnpm 作为唯一构建入口。
+  // pnpm exposes the entry it runs scripts with through npm_execpath. On Windows that
+  // entry is a native pnpm.exe, so it is spawned directly; a .cjs/.mjs entry is handed
+  // to node. Candidate paths cover hosts where the variable is absent.
   const pnpm = [
     process.env.npm_execpath,
+    process.env.npm_node_execpath,
+    path.join(process.env.LOCALAPPDATA ?? '', 'pnpm/pnpm.exe'),
     path.join(os.homedir(), '.local/lib/node_modules/pnpm/bin/pnpm.mjs'),
     '/usr/lib/node_modules/pnpm/bin/pnpm.cjs',
-  ].find(
-    (candidate) => candidate !== undefined && /\.(?:c?js|mjs)$/u.test(candidate) && existsSync(candidate),
-  )
+  ].find((candidate) => typeof candidate === 'string' && candidate !== '' && existsSync(candidate))
   if (pnpm === undefined) throw new Error('Run the build through pnpm so its executable entry is explicit.')
+  const packArguments = ['--filter', '@dsh-vscode/editor-bridge', 'pack', '--pack-destination', staging]
+  const isScript = /\.(?:c?js|mjs)$/iu.test(pnpm)
   const result = spawnSync(
-    process.execPath,
-    [pnpm, '--filter', '@dsh-vscode/editor-bridge', 'pack', '--pack-destination', staging],
-    { cwd: root, shell: false, stdio: 'inherit' },
+    isScript ? process.execPath : pnpm,
+    isScript ? [pnpm, ...packArguments] : packArguments,
+    {
+      cwd: root,
+      shell: false,
+      stdio: 'inherit',
+    },
   )
   if (result.error !== undefined) throw result.error
   if (result.status !== 0) throw new Error('The editor companion bundle could not be packed.')
