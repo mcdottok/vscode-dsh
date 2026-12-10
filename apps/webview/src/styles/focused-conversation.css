@@ -279,6 +279,16 @@
     0 1px 0 var(--dsh-bg);
 }
 
+/* The finished header introduces the log instead of living inside it, so it
+ * stays in the transcript flow even while its body scrolls. */
+.dsh-timeline .dsh-focused-turn__finish-summary[aria-expanded='true'] {
+  position: static;
+  inline-size: fit-content;
+  border-radius: var(--dsh-radius-md);
+  background: transparent;
+  box-shadow: none;
+}
+
 .dsh-timeline
   :is(
     .dsh-focused-tools__summary[aria-expanded='true']:not(:disabled),

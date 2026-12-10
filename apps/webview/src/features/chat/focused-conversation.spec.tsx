@@ -79,7 +79,7 @@ afterEach(() => {
 })
 
 describe('focused conversation interactions', () => {
-  it('shows settled duration above the work summary and above replies without process details', () => {
+  it('folds settled work behind one finished header and keeps a plain reply inline', () => {
     const closed: readonly TimelineNode[] = [
       {
         kind: 'assistant-message',
@@ -100,13 +100,13 @@ describe('focused conversation interactions', () => {
       },
     ]
     render(session('standard', closed, undefined, undefined, { 1: 95_000, 2: 2_000 }))
-    const duration = screen.getByText('Took 1m 35s')
-    const summary = within(duration.nextElementSibling as HTMLElement).getByRole('button', {
-      name: /analysis/iu,
-    })
-    expect(summary.textContent).not.toContain('Took')
-    fireEvent.click(summary)
+    const finished = screen.getByRole('button', { name: /Finished in 1m 35s/u })
+    expect(screen.queryByText('Checking the details')).toBeNull()
+    fireEvent.click(finished)
+    // The reasoning keeps its own summary inside the finished Turn.
+    fireEvent.click(screen.getByRole('button', { name: /Analysis complete/u }))
     expect(screen.getByText('Checking the details')).toBeDefined()
+    expect(screen.getByText('Answer after reasoning')).toBeDefined()
     expect(screen.getByText('Took 2s').nextElementSibling?.textContent).toContain('Plain answer')
   })
 
@@ -247,9 +247,11 @@ describe('focused conversation interactions', () => {
 
     view.rerender(content(nodes, false))
 
-    expect(canvas.querySelector('.dsh-focused-turn__summary [data-tool-icon="group"]')).not.toBeNull()
-    expect(disclosure.getAttribute('data-open')).toBe('false')
-    expect(disclosure.hasAttribute('inert')).toBe(true)
+    expect(canvas.querySelector('.dsh-focused-turn__finish-summary')).not.toBeNull()
+    const settled = canvas.querySelector<HTMLElement>('.dsh-focused-turn__disclosure')!
+    expect(settled).not.toBe(disclosure)
+    expect(settled.getAttribute('data-open')).toBe('false')
+    expect(settled.hasAttribute('inert')).toBe(true)
     expect(Number.parseFloat(canvas.style.height)).toBe(liveHeight - 200)
   })
 
@@ -421,9 +423,14 @@ describe('focused conversation interactions', () => {
         },
       ]),
     )
-    expect(screen.getAllByRole('button', { name: /Analysis complete/u })).toHaveLength(1)
     expect(screen.getByText('Final continuous answer')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /Analysis complete/u }))
+    expect(screen.queryByText('Progress item 0')).toBeNull()
+    const finished = screen.getByRole('button', { name: 'Work completed' })
+    expect(finished.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(finished)
+    const process = screen.getByRole('button', { name: /Analysis complete/u })
+    expect(process.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(process)
     expect(screen.getByText('Progress item 0')).toBeTruthy()
     expect(screen.getByText('Progress item 54')).toBeTruthy()
   })
@@ -476,7 +483,8 @@ describe('focused conversation interactions', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Work details/u }))
     view.rerender(session('standard', [...updated, nodes.at(-1)!]))
-    expect(screen.getByRole('button', { name: /Tools used: 1/u }).getAttribute('aria-expanded')).toBe('false')
+    expect(screen.getByRole('button', { name: 'Work completed' }).getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByText('New progress from the same Turn')).toBeNull()
     expect(screen.getByText('The complete result')).toBeDefined()
   })
 
@@ -515,7 +523,10 @@ describe('focused conversation interactions', () => {
     )
     render(session('standard', source))
     expect(screen.getByText('The complete result')).toBeDefined()
-    expect(screen.getByText('I am examining the implementation')).toBeDefined()
+    // A failed step still folds, so reach the failure through the header.
+    const finished = screen.getByRole('button', { name: 'Work completed' })
+    expect(screen.queryByText('I am examining the implementation')).toBeNull()
+    fireEvent.click(finished)
     const summary = screen.getByRole('button', { name: /Tools used: 1 · 1 failed/u })
     expect(summary.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(summary)
@@ -535,14 +546,15 @@ describe('focused conversation interactions', () => {
         <Timeline sessionId="fixture" nodes={source} streaming={false} onOpenLink={open} />
       </ConversationLayoutProvider>,
     )
-    expect(screen.getByText('I am examining the implementation')).toBeDefined()
+    // Produced files stay reachable while the process itself is folded.
+    expect(screen.getByRole('button', { name: 'Work completed' })).toBeDefined()
     fireEvent.click(screen.getByRole('button', { name: 'Open src/result.ts' }))
     expect(open).toHaveBeenCalledWith('src/result.ts')
     // The chip already opens the file, so the row must not offer a second
     // folder action that only repeats it.
     expect(screen.queryByRole('button', { name: 'Show in folder' })).toBeNull()
   })
-  it('keeps the report between independently folded reasoning and tools', () => {
+  it('keeps the report readable inside an expanded finished Turn', () => {
     const source = nodes.map((node): TimelineNode =>
       node.kind === 'assistant-message' && node.id === 'commentary'
         ? {
@@ -554,27 +566,28 @@ describe('focused conversation interactions', () => {
         : node,
     )
     render(session('standard', source))
+    const finished = screen.getByRole('button', { name: 'Work completed' })
+    expect(screen.queryByRole('heading', { name: 'Review findings' })).toBeNull()
+    expect(screen.getByText('The complete result')).toBeDefined()
+    fireEvent.click(finished)
     const reasoning = screen.getByRole('button', { name: 'Analysis complete' })
     const tools = screen.getByRole('button', { name: /Tools used: 1/ })
     expect(reasoning.getAttribute('aria-expanded')).toBe('false')
     expect(tools.getAttribute('aria-expanded')).toBe('false')
+    // The report is the Turn's middle reply, so it sits outside both summaries.
     const report = screen.getByRole('heading', { name: 'Review findings' })
     const followUp = screen.getByText('The complete result')
     expect(reasoning.compareDocumentPosition(report) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(report.compareDocumentPosition(tools) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(tools.compareDocumentPosition(followUp) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(screen.getByText('Report details').closest('.dsh-focused-turn__process')).toBeNull()
     expect(screen.queryByText('Preparing the report')).toBeNull()
     expect(screen.queryByRole('button', { name: /Tool calls: 1/ })).toBeNull()
     fireEvent.click(reasoning)
     expect(reasoning.getAttribute('aria-expanded')).toBe('true')
     expect(screen.getByText('Preparing the report').closest('.dsh-focused-turn__process')).not.toBeNull()
-    expect(screen.queryByRole('button', { name: /Tool calls: 1/ })).toBeNull()
     fireEvent.click(tools)
     expect(tools.getAttribute('aria-expanded')).toBe('true')
     expect(screen.getByRole('button', { name: /Tool calls: 1/ })).toBeDefined()
-    expect(screen.getByRole('heading', { name: 'Review findings' })).toBe(report)
-    fireEvent.click(tools)
     expect(screen.getByRole('heading', { name: 'Review findings' })).toBe(report)
     expect(screen.getByText('The complete result')).toBe(followUp)
   })
@@ -827,12 +840,12 @@ describe('focused conversation interactions', () => {
     interrupted.unmount()
 
     const verbose = render(session('verbose'))
-    expect(screen.getByText('I am examining the implementation')).toBeDefined()
-    const verboseSummary = screen.getByRole('button', { name: /Work details|Tools used: 1/ })
+    const verboseSummary = screen.getByRole('button', { name: 'Work completed' })
     expect(verboseSummary.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(verboseSummary)
-    // Verbose history reopens as the same bounded, compact log.
-    expect(verbose.container.querySelector('.dsh-focused-turn__process:not([hidden])')).not.toBeNull()
+    // Verbose history reopens as the same bounded log, behind the finished header.
+    const body = verbose.container.querySelector('.dsh-focused-turn__finish-body')
+    expect(body?.textContent).toContain('I am examining the implementation')
   })
 
   it('reveals an original source node behind a completed process for the inspector', async () => {
