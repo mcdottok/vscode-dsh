@@ -484,7 +484,7 @@ type BackendEventPayload =
       readonly fromSequence: number
       readonly toSequence: number
     }
-  | { readonly type: 'workspace.changed'; readonly workspaceId?: string }
+  | { readonly type: 'workspace.changed'; readonly workspaceId?: string; readonly movedSessionId?: string }
   | { readonly type: 'workspace.removed'; readonly workspaceId?: string }
   | { readonly type: 'workspace.order.changed'; readonly workspaceIds: readonly string[] }
   | { readonly type: 'archived.sessions.changed'; readonly sessionIds: readonly string[] }

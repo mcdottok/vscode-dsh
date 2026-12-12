@@ -48,6 +48,91 @@ export async function archiveManagerAvailable(
   }
 }
 
+// Archive Manager 1.5.2. Never project the raw relocation receipt or storage errors.
+async function organizerRequest(
+  transport: DshTransport,
+  method: 'favoriteSessions' | 'setSessionFavorite' | 'moveSessionToWorkspace',
+  args: Readonly<Record<string, unknown>>,
+  signal?: AbortSignal,
+): Promise<Record<string, unknown>> {
+  if (!(await archiveManagerAvailable(transport, signal)))
+    throw new AppError({
+      code: 'CAPABILITY_UNAVAILABLE',
+      message: 'Archive Manager is unavailable.',
+      retryable: false,
+    })
+  signal?.throwIfAborted()
+  const endpoint = 'workspaceRegistry/' + method
+  try {
+    return (
+      recordOrUndefined(
+        unwrapRpcResultValue<unknown>(await transport.remoteRequest(endpoint, args, signal), endpoint),
+      ) ?? {}
+    )
+  } catch (error) {
+    signal?.throwIfAborted()
+    throw new AppError({
+      code: error instanceof AppError ? error.code : 'INTERNAL_ERROR',
+      message: 'Archive Manager could not complete the operation.',
+      retryable: false,
+    })
+  }
+}
+function invalidReceipt(): AppError {
+  return new AppError({
+    code: 'PROTOCOL_ERROR',
+    message: 'Invalid Archive Manager response.',
+    retryable: false,
+  })
+}
+function favoriteIds(result: Record<string, unknown>): string[] {
+  const ids = result.favoriteSessionIds
+  if (
+    !Array.isArray(ids) ||
+    ids.length > 100000 ||
+    !ids.every((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 1024)
+  )
+    throw invalidReceipt()
+  return ids
+}
+export async function archiveFavorites(
+  transport: DshTransport,
+  signal?: AbortSignal,
+): Promise<readonly string[]> {
+  return favoriteIds(await organizerRequest(transport, 'favoriteSessions', {}, signal))
+}
+export async function changeArchiveFavorite(
+  transport: DshTransport,
+  sessionId: string,
+  favorite: boolean,
+  signal?: AbortSignal,
+): Promise<void> {
+  const ids = favoriteIds(
+    await organizerRequest(transport, 'setSessionFavorite', { input: { sessionId, favorite } }, signal),
+  )
+  if (ids.includes(sessionId) !== favorite) throw invalidReceipt()
+}
+export async function relocateArchiveSession(
+  transport: DshTransport,
+  sessionId: string,
+  targetWorkspaceId: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  const result = await organizerRequest(
+    transport,
+    'moveSessionToWorkspace',
+    { input: { sessionId, targetWorkspaceId } },
+    signal,
+  )
+  if (
+    result.ok !== true ||
+    result.moved !== true ||
+    result.sessionId !== sessionId ||
+    result.toWorkspaceId !== targetWorkspaceId
+  )
+    throw invalidReceipt()
+}
+
 export async function permanentlyDeleteSession(
   transport: DshTransport,
   sessionId: string,

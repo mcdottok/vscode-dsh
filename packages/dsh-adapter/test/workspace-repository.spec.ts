@@ -34,6 +34,27 @@ const WORKSPACE = {
 }
 
 describe('Rc6WorkspaceRepository ordering', () => {
+  it('reads the pin order and verifies pin and unpin acknowledgements', async () => {
+    const calls: Call[] = []
+    const repo = new Rc6WorkspaceRepository(
+      transportFor(
+        {
+          'workspace.list': { items: [WORKSPACE], archivedSessionIds: [], pinnedSessionIds: ['s2', 's1'] },
+          'workspace.pinSession': { pinnedSessionIds: ['s1'] },
+          'workspace.unpinSession': { pinnedSessionIds: [] },
+        },
+        calls,
+      ),
+    )
+    expect((await repo.listWithArchiveState()).pinnedSessionIds).toEqual(['s2', 's1'])
+    await repo.setSessionPinned('s1', true)
+    await repo.setSessionPinned('s1', false)
+    expect(calls.slice(1)).toEqual([
+      { method: 'workspace.pinSession', params: { sessionId: 's1' } },
+      { method: 'workspace.unpinSession', params: { sessionId: 's1' } },
+    ])
+    await expect(repo.setSessionPinned('s2', true)).rejects.toMatchObject({ code: 'PROTOCOL_ERROR' })
+  })
   it('moves a workspace before an anchor and supports append payloads', async () => {
     const calls: Call[] = []
     const repository = new Rc6WorkspaceRepository(

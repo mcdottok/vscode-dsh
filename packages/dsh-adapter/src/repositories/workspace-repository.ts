@@ -51,7 +51,8 @@ export class Rc6WorkspaceRepository implements WorkspaceRepository {
       value === undefined ||
       !Array.isArray(value.items) ||
       !value.items.every(validWorkspaceView) ||
-      !isStringArray(value.archivedSessionIds)
+      !isStringArray(value.archivedSessionIds) ||
+      (value.pinnedSessionIds !== undefined && !isStringArray(value.pinnedSessionIds))
     )
       throw malformedWorkspaceResponse('list')
     if (readSequence < this.appliedReadSequence && this.lastSnapshot !== undefined)
@@ -67,6 +68,7 @@ export class Rc6WorkspaceRepository implements WorkspaceRepository {
     this.lastSnapshot = {
       items: value.items.map((item) => rc6Mapper.workspace(item)),
       archivedSessionIds: new Set(archivedSessionIds),
+      ...(value.pinnedSessionIds === undefined ? {} : { pinnedSessionIds: value.pinnedSessionIds }),
     }
     return this.lastSnapshot
   }
@@ -187,6 +189,16 @@ export class Rc6WorkspaceRepository implements WorkspaceRepository {
     )
     if (value === undefined || !isStringArray(value.workspaceIds))
       throw malformedWorkspaceResponse('insertBefore')
+  }
+
+  public async setSessionPinned(sessionId: string, pinned: boolean, signal?: AbortSignal): Promise<void> {
+    const method = pinned ? 'workspace.pinSession' : 'workspace.unpinSession'
+    const value = recordOrUndefined(await callRpc<unknown>(this.transport, method, { sessionId }, signal))
+    if (!isStringArray(value?.pinnedSessionIds) || value.pinnedSessionIds.includes(sessionId) !== pinned)
+      throw malformedWorkspaceResponse(method)
+    if (this.lastSnapshot)
+      this.lastSnapshot = { ...this.lastSnapshot, pinnedSessionIds: value.pinnedSessionIds }
+    this.appliedReadSequence = ++this.readSequence
   }
 
   public async insertSessionBefore(

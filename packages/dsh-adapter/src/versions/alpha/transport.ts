@@ -407,6 +407,19 @@ export class AlphaLoopbackApiClient implements DshTransport {
         return this.legacyRpc.legacy('session/openWorkspacePath', { request: { path: value.path } }, signal)
       case 'workspace.list':
         return this.legacyRpc.workspaceList(signal)
+      case 'workspace.pinSession':
+      case 'workspace.unpinSession':
+        if (!this.options.workspaceWireVersion || this.options.workspaceWireVersion === 'archive-v1')
+          throw new AppError({
+            code: 'CAPABILITY_UNAVAILABLE',
+            message: 'Session pinning is unavailable.',
+            retryable: false,
+          })
+        return this.legacyRpc.legacy(
+          method === 'workspace.pinSession' ? 'workspace/pinSession' : 'workspace/unpinSession',
+          { request: value },
+          signal,
+        )
       case 'workspace.create':
       case 'workspace.rename':
       case 'workspace.delete':

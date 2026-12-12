@@ -85,6 +85,9 @@ export interface SessionRepository {
   ): Promise<SessionHistoryPage>
   readAttachment(sessionId: string, attachmentId: string, signal?: AbortSignal): Promise<PromptAttachment>
   create(input: SessionCreateInput, signal?: AbortSignal): Promise<SessionDetail>
+  listFavorites?(signal?: AbortSignal): Promise<readonly string[]>
+  setFavorite?(sessionId: string, favorite: boolean, signal?: AbortSignal): Promise<void>
+  relocate?(sessionId: string, targetWorkspaceId: string, signal?: AbortSignal): Promise<void>
   canRemoveSessions?(signal?: AbortSignal): Promise<boolean>
   remove(sessionId: string, signal?: AbortSignal): Promise<void>
   /**
@@ -114,6 +117,7 @@ export interface SessionRepository {
 }
 
 export interface WorkspaceRepository {
+  setSessionPinned?(sessionId: string, pinned: boolean, signal?: AbortSignal): Promise<void>
   list(signal?: AbortSignal): Promise<readonly WorkspaceSummary[]>
   listWithArchiveState?(signal?: AbortSignal): Promise<WorkspaceDirectorySnapshot>
   /** Return the host's authoritative archive set for the current DSH registry. */

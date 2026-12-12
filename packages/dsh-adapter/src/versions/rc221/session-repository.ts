@@ -8,7 +8,13 @@ import {
 } from '@dsh-vscode/domain'
 import { validAttachmentReference } from '../../repositories/session/responses.js'
 import { Alpha212SessionRepository } from '../alpha212/session-repository.js'
-import { archiveManagerAvailable, permanentlyDeleteSession } from './archive-manager.js'
+import {
+  archiveFavorites,
+  changeArchiveFavorite,
+  relocateArchiveSession,
+  archiveManagerAvailable,
+  permanentlyDeleteSession,
+} from './archive-manager.js'
 
 // Host-only, bounded references observed in this connection's Session events.
 const MAX_IMAGE_REFERENCES = 10_000
@@ -23,6 +29,16 @@ export class Rc221SessionRepository extends Alpha212SessionRepository {
     string,
     { readonly sessionId: string; readonly image: MessageImageReference }
   >()
+
+  public listFavorites(signal?: AbortSignal): Promise<readonly string[]> {
+    return archiveFavorites(this.remoteTransport, signal)
+  }
+  public setFavorite(sessionId: string, favorite: boolean, signal?: AbortSignal): Promise<void> {
+    return changeArchiveFavorite(this.remoteTransport, sessionId, favorite, signal)
+  }
+  public relocate(sessionId: string, targetWorkspaceId: string, signal?: AbortSignal): Promise<void> {
+    return relocateArchiveSession(this.remoteTransport, sessionId, targetWorkspaceId, signal)
+  }
 
   public canRemoveSessions(signal?: AbortSignal): Promise<boolean> {
     return archiveManagerAvailable(this.remoteTransport, signal)

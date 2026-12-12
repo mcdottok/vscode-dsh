@@ -18,6 +18,7 @@ export interface WorkspaceCreateInput {
 }
 
 export interface WorkspaceDirectorySnapshot {
+  readonly pinnedSessionIds?: readonly string[]
   readonly items: readonly WorkspaceSummary[]
   readonly archivedSessionIds: ReadonlySet<string>
 }

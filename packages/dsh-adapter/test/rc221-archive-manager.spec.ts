@@ -1,6 +1,12 @@
 import { describe, expect, it, vi, type Mock } from 'vitest'
 import type { DshTransport } from '../src/contracts.js'
-import { archiveManagerAvailable, permanentlyDeleteSession } from '../src/versions/rc221/archive-manager.js'
+import {
+  archiveFavorites,
+  changeArchiveFavorite,
+  relocateArchiveSession,
+  archiveManagerAvailable,
+  permanentlyDeleteSession,
+} from '../src/versions/rc221/archive-manager.js'
 
 // Archive Manager 1.5.1, src/workspace.ts and src/archive-discovery.ts.
 const plugin = {
@@ -33,6 +39,19 @@ function fixture(
       if (options.probeError !== undefined) return Promise.reject(options.probeError)
       const { sessionIds } = args.input as { readonly sessionIds: readonly string[] }
       value = { items: [], failures: [{ sessionId: sessionIds[0], message: 'Not archived' }] }
+    } else if (
+      endpoint === 'workspaceRegistry/favoriteSessions' ||
+      endpoint === 'workspaceRegistry/setSessionFavorite'
+    ) {
+      value = options.receipt ?? { favoriteSessionIds: ['s1'] }
+    } else if (endpoint === 'workspaceRegistry/moveSessionToWorkspace') {
+      value = options.receipt ?? {
+        ok: true,
+        moved: true,
+        sessionId: 's1',
+        toWorkspaceId: 'w2',
+        toWorkspacePath: '/private',
+      }
     } else if (endpoint === 'workspaceRegistry/deleteSession') {
       if (options.deleteError === true)
         return Promise.resolve({
@@ -55,6 +74,31 @@ function fixture(
 }
 
 describe('Archive Manager integration', () => {
+  it('uses Archive Manager 1.5.2 inputs and drops private relocation paths', async () => {
+    const { transport, remote } = fixture()
+    expect(await archiveFavorites(transport)).toEqual(['s1'])
+    await changeArchiveFavorite(transport, 's1', true)
+    expect(remote).toHaveBeenLastCalledWith(
+      'workspaceRegistry/setSessionFavorite',
+      { input: { sessionId: 's1', favorite: true } },
+      undefined,
+    )
+    await expect(relocateArchiveSession(transport, 's1', 'w2')).resolves.toBeUndefined()
+    expect(remote).toHaveBeenLastCalledWith(
+      'workspaceRegistry/moveSessionToWorkspace',
+      { input: { sessionId: 's1', targetWorkspaceId: 'w2' } },
+      undefined,
+    )
+    await expect(relocateArchiveSession(transport, 's1', 'w3')).rejects.toMatchObject({
+      code: 'PROTOCOL_ERROR',
+    })
+    await expect(changeArchiveFavorite(transport, 's1', false)).rejects.toMatchObject({
+      code: 'PROTOCOL_ERROR',
+    })
+    await expect(
+      relocateArchiveSession(fixture({ plugins: [] }).transport, 's1', 'w2'),
+    ).rejects.toMatchObject({ code: 'CAPABILITY_UNAVAILABLE' })
+  })
   it.each([
     { plugins: [] },
     { plugins: [{ ...plugin, enabled: false }] },
