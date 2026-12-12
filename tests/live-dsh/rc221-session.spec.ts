@@ -4,9 +4,9 @@ import { canConnect, LIVE_TIMEOUT_MS, startManagedRuntime } from './harness.js'
 
 // A disposable DSH home and workspace; no account, model request or package changes.
 const version = process.env.DSH_LIVE_RUNTIME_VERSION ?? ''
-const supportedVersions = ['0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.4', '0.2.2-rc.5']
+const supportedVersions = ['0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.4', '0.2.2-rc.5', '0.3.0-rc.1']
 describe.skipIf(process.env.DSH_LIVE_SMOKE !== '1' || !supportedVersions.includes(version))(
-  'live DSH 0.2.2 Session control',
+  'live DSH Session control',
   () => {
     it(
       'opens a session, observes a projection update and releases the runtime',

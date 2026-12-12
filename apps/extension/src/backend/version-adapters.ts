@@ -45,6 +45,7 @@ import {
   Rc223VersionAdapter,
   Rc224VersionAdapter,
   Rc225VersionAdapter,
+  Rc301VersionAdapter,
   Alpha234VersionAdapter,
   Alpha233VersionAdapter,
 } from '@dsh-vscode/dsh-adapter'
@@ -52,6 +53,7 @@ import type { createAdapterOptions } from './adapter-options.js'
 
 /** Exact versions take precedence in this order; registration has one source of truth. */
 const VERSION_ADAPTER_CONSTRUCTORS = [
+  Rc301VersionAdapter,
   Alpha234VersionAdapter,
   Alpha233VersionAdapter,
   Rc225VersionAdapter,
