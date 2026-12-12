@@ -418,7 +418,12 @@ export const Timeline = memo(function Timeline(props: TimelineProps): ReactEleme
     : latestNode?.kind === 'focused-turn'
       ? `${latestNode.id}:${latestNode.foldable}:${latestNode.nodes.map(nodeSignatureProjector).join('|')}`
       : nodeSignatureProjector(latestNode)
-  const virtualizeTimeline = virtualizationProjector(displayProjection.nodes, displayNodeTextSizeProjector)
+  // Folded tools share a row. If even one overscan window covers the whole
+  // conversation, absolute positioning saves no DOM and can overlap tall answers.
+  const overscan = 8
+  const virtualizeTimeline =
+    displayNodes.length > overscan &&
+    virtualizationProjector(displayProjection.nodes, displayNodeTextSizeProjector, displayNodes.length)
   const {
     scrollRef,
     contentRef,
@@ -567,7 +572,7 @@ export const Timeline = memo(function Timeline(props: TimelineProps): ReactEleme
     scrollRef,
     enabled: virtualizeTimeline,
     directDomUpdates: true,
-    overscan: 8,
+    overscan,
     getItemKey: timelineNodeKey,
     getPinnedItemIndex: getPinnedTimelineIndex,
     onScrollAdjustment: applyScrollAdjustment,

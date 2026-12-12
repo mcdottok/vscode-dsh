@@ -28,12 +28,13 @@ interface VirtualizationCache {
 export function createVirtualizationProjector(): (
   nodes: readonly DisplayTimelineNode[],
   textSize?: (node: DisplayTimelineNode) => number,
+  rowCount?: number,
 ) => boolean {
   let previous: VirtualizationCache | undefined
-  return (nodes, textSize = displayNodeTextSize) => {
+  return (nodes, textSize = displayNodeTextSize, rowCount = nodes.length) => {
     const previousCache = previous
     if (previousCache?.sourceNodes === nodes) {
-      return nodes.length >= DEFAULT_VIRTUALIZATION_THRESHOLD || previousCache.firstLargeNodeIndex >= 0
+      return rowCount >= DEFAULT_VIRTUALIZATION_THRESHOLD || previousCache.firstLargeNodeIndex >= 0
     }
 
     const commonPrefix =
@@ -54,7 +55,7 @@ export function createVirtualizationProjector(): (
     }
 
     previous = { sourceNodes: nodes, firstLargeNodeIndex }
-    return nodes.length >= DEFAULT_VIRTUALIZATION_THRESHOLD || firstLargeNodeIndex >= 0
+    return rowCount >= DEFAULT_VIRTUALIZATION_THRESHOLD || firstLargeNodeIndex >= 0
   }
 }
 

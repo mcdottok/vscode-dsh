@@ -77,6 +77,39 @@ afterEach(() => {
 })
 
 describe('focused conversation interactions', () => {
+  it.each([0, 8])('keeps 42 folded tool calls in normal flow with %i earlier prompts', (count) => {
+    const tool = nodes[2]!
+    if (tool.kind !== 'tool') throw new Error('Expected a tool fixture')
+    const calls = Array.from({ length: 42 }, (_, index) => ({
+      ...tool,
+      id: 'call-' + index,
+      tool: { ...tool.tool, id: 'call-' + index },
+    }))
+    const view = render(
+      session('standard', [
+        ...Array.from({ length: count }, (_, index) => ({
+          kind: 'user-message' as const,
+          id: 'past-' + index,
+          markdown: 'Earlier prompt',
+        })),
+        nodes[0]!,
+        ...calls,
+        nodes[3]!,
+        { kind: 'user-message', id: 'next', markdown: 'Follow up' },
+        {
+          kind: 'assistant-message',
+          id: 'reply',
+          turn: 2,
+          streaming: false,
+          turnCompleted: true,
+          markdown: '| A | B |\n|---|---|\n| 1 | 2 |',
+        },
+      ]),
+    )
+    expect(view.container.querySelector('table')).not.toBeNull()
+    expect(view.container.querySelector('.dsh-timeline__canvas--virtualized')).toBeNull()
+  })
+
   it('keeps detailed reasoning folded when reopening a completed turn', () => {
     localStorage.setItem('dsh-webview-reasoning', 'detailed')
     const message = {
