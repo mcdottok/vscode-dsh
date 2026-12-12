@@ -1278,6 +1278,39 @@ describe('Host transcript windows', () => {
       client.service.dispose()
     }
   })
+  it('opens pinned project history without exposing inaccessible relative deliverables', () => {
+    const root = path.resolve('current-project')
+    const cwd = path.resolve('pinned-project')
+    const service = new TranscriptWindowService({
+      read: () => Promise.resolve({ events: [], hasMore: false }),
+      post: () => Promise.resolve(true),
+      publicValue: (value, sessionCwd) => sanitizePublicValue(value, undefined, [root], sessionCwd),
+    })
+    const event: BackendEvent = {
+      type: 'deliverables.presented',
+      sessionId,
+      sequence: 2,
+      turn: 1,
+      callId: 'present',
+      files: [{ path: 'result.txt', description: 'private deliverable' }],
+    }
+    try {
+      const window = service.installPage(
+        sessionId,
+        {
+          events: [message(1), row(2, event)],
+          hasMore: false,
+          projection: { asOfSequence: 2, values: { workingDirectory: cwd } },
+        },
+        service.begin(sessionId),
+      )
+      expect(window.nodes).toHaveLength(2)
+      expect(window.nodes[1]).toMatchObject({ kind: 'deliverables', files: [] })
+      expect(JSON.stringify(window)).not.toContain('private deliverable')
+    } finally {
+      service.dispose()
+    }
+  })
   it('uses authoritative workingDirectory to qualify relative file models inside the authorized roots', () => {
     const root = path.resolve('synthetic-transcript-root')
     const service = new TranscriptWindowService({

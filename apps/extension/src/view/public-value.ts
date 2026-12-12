@@ -69,8 +69,10 @@ export function sanitizePublicValue(
         entry !== null &&
         'path' in entry &&
         typeof entry.path === 'string' &&
-        isAbsoluteHostPath(entry.path) &&
-        publicWorkspaceRelativePath(entry.path, undefined, roots) === undefined
+        // A pinned session's relative path can resolve outside the current window.
+        // Drop the entire row rather than leave a file without its required path.
+        (isAbsoluteHostPath(entry.path) || sessionCwd !== undefined) &&
+        publicWorkspaceRelativePath(entry.path, sessionCwd, roots) === undefined
       )
         return []
       return [sanitizePublicValue(entry, parentKey, roots, sessionCwd)]
