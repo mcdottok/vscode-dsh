@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { AppError, type DshBackend, type SessionDetail, type WorkspaceSummary } from '@dsh-vscode/domain'
 import { BackendService, WorkspaceUseCases } from '@dsh-vscode/application'
 import type * as vscode from 'vscode'
-import type { TemporaryWorkspaceManager } from '../backend/temporary-workspace.js'
 
 vi.mock('vscode', () => ({ workspace: { isTrusted: true } }))
 
@@ -89,7 +88,6 @@ function fixture(
     scope: createSessionScope({
       backendService: service,
       workspaceUseCases: new WorkspaceUseCases(service),
-      temporaryWorkspaceManager: {} as TemporaryWorkspaceManager,
       currentWorkspaceFolders: () => [folder],
       currentWorkspaceFolder: () => folder,
     }),

@@ -283,3 +283,27 @@ export function renameConflictFor(input: RenameConflictInput): boolean {
       title !== '',
   )
 }
+
+export function ungroupedSessions(
+  input: SessionListProjectionInput,
+  workspaces: readonly WorkspaceSummary[],
+): readonly SessionSummary[] {
+  const members = new Set(workspaces.flatMap((w) => w.sessionIds ?? []))
+  const items = [
+    ...(input.archiveFilter === 'archived' ? [] : input.sessions),
+    ...(input.archiveFilter === 'hide' ? [] : input.archivedSessions),
+  ]
+  const unique = new Map(
+    items
+      .filter(
+        (s) =>
+          s.workspaceId === '' &&
+          !members.has(s.id) &&
+          s.origin !== 'subagent' &&
+          (!s.blank || s.id === input.activeSessionId) &&
+          (!input.query || displaySessionTitle(s.title, input.t).toLowerCase().includes(input.query)),
+      )
+      .map((s) => [s.id, s]),
+  )
+  return sortSessions([...unique.values()], input.sorting, undefined, input.activeSessionId)
+}

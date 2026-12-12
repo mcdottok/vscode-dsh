@@ -1,3 +1,4 @@
+import { DraftDestination } from './features/sessions/DraftDestination.js'
 import { SessionStartupView } from './features/sessions/SessionStartupView.js'
 import { ConversationBody } from './features/sessions/ConversationBody.js'
 import { useCallback, useState, type ReactElement } from 'react'
@@ -420,15 +421,7 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
                     {backend.kind === 'connected' ? (
                       <>
                         <h2>{t('app.newChat.greeting')}</h2>
-                        <p>{t('app.newChat.description')}</p>
-                        <span className="dsh-new-chat__workspace">
-                          <Icon name="folder" />
-                          {
-                            state.workspaces.find(
-                              (workspace) => workspace.id === state.pendingSession?.workspaceId,
-                            )?.name
-                          }
-                        </span>
+                        <DraftDestination key={state.pendingSession.revision} state={state} store={store} />
                       </>
                     ) : (
                       <RuntimeConnectionView

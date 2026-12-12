@@ -55,7 +55,6 @@ describe('native session navigation through the Host pipeline', () => {
       editorContextUseCases: {} as HostEventPipelineDependencies['editorContextUseCases'],
       featureOwner: vi.fn(),
       currentWorkspaceFolders: () => [],
-      temporaryWorkspaceManager: {} as HostEventPipelineDependencies['temporaryWorkspaceManager'],
       runtimeUpdateProgress: { current: vi.fn() },
       onEvent: navigation.acceptEvent,
     }

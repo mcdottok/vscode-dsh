@@ -1,3 +1,9 @@
+export interface DraftTarget {
+  readonly id: string
+  readonly name: string
+  readonly kind: 'folder' | 'managed' | 'workspace'
+  readonly preferred: boolean
+}
 import type { MovetoOutcome } from '../client-commands.js'
 import type {
   FeatureHostEvent,
@@ -195,6 +201,7 @@ export interface AppState extends SessionModelDirectoryState {
   /** Rows the host still holds after archiving; loaded on demand. */
   readonly archivedSessions: readonly SessionSummary[]
   readonly workspaces: readonly WorkspaceSummary[]
+  readonly targets?: readonly DraftTarget[] | undefined
   readonly activeSessionId: string | undefined
   /** A local New Session draft; no DSH session exists until its first submission. */
   readonly pendingSession:
@@ -336,7 +343,8 @@ export interface AppActions {
   moveSession(workspaceId: string, sessionId: string, beforeSessionId?: string): Promise<void>
   forkSession(sessionId: string, atSeq?: number): Promise<void>
   createSession(workspaceId?: string, presetId?: string): Promise<void>
-  startTemporaryChat(): Promise<void>
+  selectDraftTarget(id: string): void
+  registerDraftFolder(): Promise<void>
   workspaceBrowser(
     this: void,
     action: Extract<WebviewRequest, { type: 'workspace.browser' }>['payload']['action'],

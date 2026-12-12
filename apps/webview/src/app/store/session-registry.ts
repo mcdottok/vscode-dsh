@@ -13,7 +13,7 @@ import {
   stringList,
 } from './list-equality.js'
 import { isSessionSummary, isWorkspaceSummary } from './session-guards.js'
-import type { StateSetter } from './types.js'
+import type { DraftTarget, StateSetter } from './types.js'
 import { object } from './unknown-record.js'
 
 export async function refreshSessions(
@@ -47,6 +47,17 @@ export async function refreshSessions(
     result.status === 'fulfilled' ? result.value : undefined
   const sessionItems = object(value(sessionResult))?.items
   const workspacePayload = object(value(workspaceResult))
+  const targets = Array.isArray(workspacePayload?.targets)
+    ? workspacePayload.targets.filter((value: unknown): value is DraftTarget => {
+        const item = object(value)
+        return (
+          typeof item?.id === 'string' &&
+          typeof item.name === 'string' &&
+          typeof item.preferred === 'boolean' &&
+          (item.kind === 'managed' || item.kind === 'workspace' || item.kind === 'folder')
+        )
+      })
+    : undefined
   const archivedFromHost = stringList(workspacePayload?.archivedSessionIds)
   const rawSessions = strictListValues(sessionItems, isSessionSummary)
   const rawWorkspaces =
@@ -92,6 +103,10 @@ export async function refreshSessions(
     const stableSessions = sameSessionSummaryList(current.sessions, nextSessions)
       ? current.sessions
       : nextSessions
+    const stableTargets =
+      rawWorkspaces === undefined || JSON.stringify(targets) === JSON.stringify(current.targets)
+        ? current.targets
+        : targets
     const stableWorkspaces =
       rawWorkspaces === undefined
         ? current.workspaces
@@ -105,6 +120,7 @@ export async function refreshSessions(
       stableSessions === current.sessions &&
       current.sessionDirectoryStatus === sessionDirectoryStatus &&
       archivedSessionIds === current.archivedSessionIds &&
+      stableTargets === current.targets &&
       stableWorkspaces === current.workspaces &&
       !(hasVisibilitySnapshot && activeSessionIsArchived)
     )
@@ -114,10 +130,7 @@ export async function refreshSessions(
       sessions: stableSessions,
       sessionDirectoryStatus,
       archivedSessionIds,
-      // A transient workspace.list failure must not turn a known temporary
-      // workspace into an apparently successful empty snapshot. The host is
-      // responsible for creating/restoring the no-folder workspace; retaining
-      // the last good value keeps the UI stable until that retry succeeds.
+      targets: stableTargets,
       workspaces: stableWorkspaces,
       ...(hasVisibilitySnapshot && activeSessionIsArchived
         ? {
@@ -173,7 +186,10 @@ export function selectStartupSessionId(
   archivedSessionIds: readonly string[],
   rememberedSessionId: string | undefined,
 ): string | undefined {
-  if (rememberedSessionId !== undefined && sessions.some((session) => session.id === rememberedSessionId))
+  if (
+    rememberedSessionId !== undefined &&
+    sessions.some((session) => session.id === rememberedSessionId && session.origin !== 'subagent')
+  )
     return rememberedSessionId
   const archived = new Set(archivedSessionIds)
   const workspaceSessionIds = new Set(

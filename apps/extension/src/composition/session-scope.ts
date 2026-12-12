@@ -1,3 +1,5 @@
+import { hasLocalWorkspaceAuthority } from '../view/session-workspace-scope.js'
+import { realpath, stat } from 'node:fs/promises'
 import * as vscode from 'vscode'
 import path from 'node:path'
 import {
@@ -8,8 +10,7 @@ import {
   type WorkspaceSummary,
 } from '@dsh-vscode/domain'
 import type { BackendService, WorkspaceUseCases } from '@dsh-vscode/application'
-import type { TemporaryWorkspaceManager } from '../backend/temporary-workspace.js'
-import { registerWorkspaceFolders } from '../backend/register-workspace-folders.js'
+import { matchedWorkspaceFolders } from '../backend/register-workspace-folders.js'
 import { ownsCurrentWorkspaceSession } from '../view/session-ownership.js'
 import { sameWorkspacePath } from './workspace-state.js'
 import { sessionBelongsToWorkspaces } from './workspace-guards.js'
@@ -25,9 +26,9 @@ import { parentUnavailable, type ParentWorkspaces } from './parent-workspaces.js
 export interface SessionScopeDependencies {
   readonly backendService: BackendService
   readonly workspaceUseCases: WorkspaceUseCases
-  readonly temporaryWorkspaceManager: TemporaryWorkspaceManager
   readonly currentWorkspaceFolders: () => readonly vscode.WorkspaceFolder[]
   readonly currentWorkspaceFolder: () => vscode.WorkspaceFolder | undefined
+  readonly managedDirectory?: string
   readonly parentWorkspaces?: ParentWorkspaces
 }
 
@@ -114,34 +115,21 @@ export interface SessionScope {
 }
 
 export function createSessionScope(deps: SessionScopeDependencies): SessionScope {
-  const { backendService, workspaceUseCases, temporaryWorkspaceManager } = deps
+  const { backendService, workspaceUseCases } = deps
   const currentWorkspaceFolders = deps.currentWorkspaceFolders
-  const currentWorkspaceFolder = deps.currentWorkspaceFolder
-
-  let temporaryRequested = false
-  const scopeWorkspaces = async (
+  const scopeWorkspaces = (
     workspaces: readonly WorkspaceSummary[],
     folders: readonly vscode.WorkspaceFolder[],
-    includeTemporary: boolean,
-    trusted: boolean,
-    signal?: AbortSignal,
-  ): Promise<readonly WorkspaceSummary[]> => {
-    if (folders.length === 0) {
-      return includeTemporary ? [await temporaryWorkspaceManager.resolve(workspaces, signal)] : []
-    }
-    return registerWorkspaceFolders(
+  ): readonly WorkspaceSummary[] =>
+    matchedWorkspaceFolders(
       folders.map((folder) => folder.uri.fsPath),
       workspaces,
-      (input, requestSignal) => workspaceUseCases.create(input, requestSignal),
       sameWorkspacePath,
-      trusted,
-      signal,
     )
-  }
   const listCurrentWorkspaces = async (signal?: AbortSignal): Promise<readonly WorkspaceSummary[]> => {
     const folders = currentWorkspaceFolders()
     const workspaces = await workspaceUseCases.list(signal)
-    return scopeWorkspaces(workspaces, folders, temporaryRequested, vscode.workspace.isTrusted, signal)
+    return scopeWorkspaces(workspaces, folders)
   }
   let pendingDirectory:
     | {
@@ -154,9 +142,9 @@ export function createSessionScope(deps: SessionScopeDependencies): SessionScope
     signal.throwIfAborted()
     const backend = backendService.requireBackend()
     const folders = currentWorkspaceFolders()
-    const includeTemporary = temporaryRequested
+
     const trusted = vscode.workspace.isTrusted
-    const scope = JSON.stringify([includeTemporary, trusted, folders.map((folder) => folder.uri.fsPath)])
+    const scope = JSON.stringify([trusted, folders.map((folder) => folder.uri.fsPath)])
     if (
       pendingDirectory?.backend === backend &&
       pendingDirectory.scope === scope &&
@@ -188,22 +176,13 @@ export function createSessionScope(deps: SessionScopeDependencies): SessionScope
         registry = await repository.listWithArchiveState(controller.signal)
       }
       verifyConnection()
-      const workspaces = await scopeWorkspaces(
-        registry.items,
-        folders,
-        includeTemporary,
-        trusted,
-        controller.signal,
-      )
-      verifyConnection()
-      const registeredIds = new Set(registry.items.map(({ id }) => id))
-      const added = workspaces.filter(({ id }) => !registeredIds.has(id))
+      const workspaces = scopeWorkspaces(registry.items, folders)
       return {
         workspaces,
         ...(deps.parentWorkspaces === undefined
           ? {}
           : { pinnedWorkspaces: deps.parentWorkspaces.pinned(registry.items) }),
-        registry: added.length === 0 ? registry : { ...registry, items: [...registry.items, ...added] },
+        registry,
       }
     }
     const load: SharedLoad<CurrentWorkspaceDirectory> = {
@@ -226,6 +205,7 @@ export function createSessionScope(deps: SessionScopeDependencies): SessionScope
   // full workspace/archive/session-history chain. Keep one validated detail
   // per current backend generation and share in-flight reads across those
   // requests. `session.open` can opt into a fresh read below.
+  const externalApprovals = new WeakMap<DshBackend, Map<string, string>>()
   const currentWorkspaceSessionDetails = new Map<
     string,
     { readonly generation: number; readonly detail: SessionDetail }
@@ -239,10 +219,9 @@ export function createSessionScope(deps: SessionScopeDependencies): SessionScope
     pendingDirectory = undefined
   }
   const listCurrentArchivedSessionIds = async (
-    workspaces: readonly WorkspaceSummary[],
+    _workspaces: readonly WorkspaceSummary[],
     signal?: AbortSignal,
   ): Promise<readonly string[]> => {
-    if (workspaces.length === 0 && currentWorkspaceFolders().length === 0) return []
     const backend = backendService.requireBackend()
     // rc.6 defines this as a registry-global snapshot. Returning it directly
     // avoids a second session.list race while a workspace attach/archive is
@@ -253,33 +232,17 @@ export function createSessionScope(deps: SessionScopeDependencies): SessionScope
     requestedWorkspaceId: string | undefined,
     signal?: AbortSignal,
   ): Promise<WorkspaceSummary> => {
-    if (requestedWorkspaceId !== undefined && deps.parentWorkspaces !== undefined) {
-      const directory = await readCurrentWorkspaceDirectory(signal ?? new AbortController().signal)
-      const requested = [...directory.workspaces, ...(directory.pinnedWorkspaces ?? [])].find(
-        ({ id }) => id === requestedWorkspaceId,
-      )
-      if (requested === undefined) throw parentUnavailable()
-      return requested
-    }
-    const current = await listCurrentWorkspaces(signal)
-    const requested = current.find((workspace) => workspace.id === requestedWorkspaceId)
-    if (requested !== undefined) return requested
-    const existing = current[0]
-    if (existing !== undefined) return existing
-
-    const folder = currentWorkspaceFolder()
-    if (folder !== undefined) {
-      return workspaceUseCases.create(
-        {
-          name: path.basename(path.normalize(folder.uri.fsPath)) || 'Workspace',
-          path: folder.uri.fsPath,
-        },
-        signal,
-      )
-    }
-
-    temporaryRequested = true
-    return temporaryWorkspaceManager.ensure(signal)
+    const directory = await readCurrentWorkspaceDirectory(signal ?? new AbortController().signal)
+    const requested =
+      requestedWorkspaceId === undefined
+        ? currentWorkspaceFolders().length === 1
+          ? directory.workspaces[0]
+          : undefined
+        : [...directory.workspaces, ...(directory.pinnedWorkspaces ?? [])].find(
+            (w) => w.id === requestedWorkspaceId,
+          )
+    if (!requested || !vscode.workspace.isTrusted) throw parentUnavailable()
+    return requested
   }
   /**
    * A catalog-resolved child session has no workspace membership of its own —
@@ -396,6 +359,11 @@ export function createSessionScope(deps: SessionScopeDependencies): SessionScope
         throw sessionOpenFailure('session summary and history read', error)
       }
       const pinnedWorkspaces = directory?.pinnedWorkspaces ?? []
+      if (directory) {
+        const member = directory.registry.items.find((w) => w.sessionIds?.includes(sessionId))
+        if (member || directory.registry.items.every((w) => w.sessionIds !== undefined))
+          detail = { ...detail, workspaceId: member?.id ?? '' }
+      }
       let ownership = await sessionOwnership(
         backend,
         sessionId,
@@ -408,7 +376,7 @@ export function createSessionScope(deps: SessionScopeDependencies): SessionScope
         ownership === undefined &&
         detail.cwd === undefined &&
         directory !== undefined &&
-        pinnedWorkspaces.length > 0
+        (pinnedWorkspaces.length > 0 || !detail.workspaceId)
       ) {
         // A new Session can have no directory event in its history yet. The
         // DSH catalog supplies the directory from the durable Session header.
@@ -419,6 +387,15 @@ export function createSessionScope(deps: SessionScopeDependencies): SessionScope
           })
           const summary = page.items.find((session) => session.id === sessionId)
           if (summary?.cwd !== undefined && path.isAbsolute(summary.cwd)) {
+            detail = { ...detail, cwd: summary.cwd, workspaceId: summary.workspaceId }
+            ownership = await sessionOwnership(
+              backend,
+              sessionId,
+              detail,
+              workspaces,
+              pinnedWorkspaces,
+              loadSignal,
+            )
             const parent = pinnedWorkspaces.find((workspace) => belongsToPinnedWorkspace(summary, workspace))
             if (parent !== undefined) {
               detail = { ...detail, cwd: summary.cwd, workspaceId: summary.workspaceId || parent.id }
@@ -428,6 +405,39 @@ export function createSessionScope(deps: SessionScopeDependencies): SessionScope
         } catch (error) {
           throw sessionOpenFailure('session directory lookup', error)
         }
+      }
+      if (
+        !ownership &&
+        directory &&
+        !detail.workspaceId &&
+        detail.origin !== 'subagent' &&
+        detail.cwd &&
+        path.isAbsolute(detail.cwd) &&
+        vscode.workspace.isTrusted &&
+        hasLocalWorkspaceAuthority(backend.connection)
+      ) {
+        const cwd = await realpath(detail.cwd)
+        const approvals = externalApprovals.get(backend) ?? new Map<string, string>()
+        externalApprovals.set(backend, approvals)
+        const managed = deps.managedDirectory !== undefined && sameWorkspacePath(cwd, deps.managedDirectory)
+        if (!managed && approvals.get(sessionId) !== cwd && (options.fresh || options.allowArchived)) {
+          const allow = vscode.l10n.t('Allow this session')
+          const accepted = await vscode.window.showWarningMessage(
+            vscode.l10n.t('This ungrouped session runs outside the open folders.'),
+            { modal: true, detail: cwd },
+            allow,
+          )
+          if (accepted === allow) approvals.set(sessionId, cwd)
+        }
+        loadSignal.throwIfAborted()
+        if (
+          (managed || approvals.get(sessionId) === cwd) &&
+          (await stat(cwd)).isDirectory() &&
+          (await realpath(detail.cwd)) === cwd &&
+          backendService.requireBackend() === backend &&
+          vscode.workspace.isTrusted
+        )
+          return detail
       }
       if (ownership === undefined)
         throw sessionOpenFailure(

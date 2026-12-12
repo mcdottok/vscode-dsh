@@ -45,6 +45,7 @@ function fixture(
   beforeList?: () => Promise<void>,
   setTeamMode?: () => void,
   includeParent = false,
+  withFolder = false,
 ): {
   store: ReturnType<typeof createAppStore>
   requests: WebviewRequest[]
@@ -65,6 +66,14 @@ function fixture(
       requests.push(request)
       if (request.type === 'workspace.list')
         return {
+          ...(withFolder
+            ? {
+                targets: [
+                  { id: 'w1', kind: 'workspace', name: 'Workspace', preferred: false },
+                  { id: 'folder-token', kind: 'folder', name: 'Folder', preferred: true },
+                ],
+              }
+            : {}),
           items: [
             {
               id: 'w1',
@@ -125,6 +134,19 @@ function fixture(
 }
 
 describe('New Session draft', () => {
+  it('sends only the selected opaque folder when another root is registered', async () => {
+    const { store, requests } = fixture(false, undefined, undefined, false, true)
+    try {
+      await store.refreshSessions()
+      await store.stageSession()
+      await store.sendPendingPrompt('Hello', [], 'queue')
+      const create = requests.find((r) => r.type === 'session.create')
+      expect(create?.payload).toMatchObject({ folderId: 'folder-token' })
+      expect(create?.payload).not.toHaveProperty('workspaceId')
+    } finally {
+      store.dispose()
+    }
+  })
   it('defaults to the current folder and creates in a pinned parent only when requested', async () => {
     const { store, requests } = fixture(false, undefined, undefined, true)
     try {

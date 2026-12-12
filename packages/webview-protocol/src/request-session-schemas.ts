@@ -104,12 +104,14 @@ export const sessionRequestSchemas = [
       payload: z
         .object({
           workspaceId: id.optional(),
+          folderId: z.string().uuid().optional(),
           sessionId: id.optional(),
           reuseWorkspaceBlank: z.literal(true).optional(),
           title: z.string().max(512).optional(),
           configuration: agentConfigurationSchema,
         })
         .strict()
+        .refine((p) => p.folderId === undefined || (p.workspaceId === undefined && p.sessionId === undefined))
         .refine(
           (payload) =>
             payload.reuseWorkspaceBlank !== true ||

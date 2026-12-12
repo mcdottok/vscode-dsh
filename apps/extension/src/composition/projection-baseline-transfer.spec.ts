@@ -63,7 +63,6 @@ it('restarts a missed baseline only for the affected surface before delivering t
     diagnostics: { log: vi.fn() },
     transcript: { accept: () => false, dispose: () => undefined },
     currentWorkspaceFolders: () => [],
-    temporaryWorkspaceManager: {},
     runtimeUpdateProgress: {},
   } as unknown as HostEventPipelineDependencies)
   const projections = Object.fromEntries(

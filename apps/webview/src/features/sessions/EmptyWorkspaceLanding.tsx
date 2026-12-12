@@ -30,13 +30,6 @@ export function EmptyWorkspaceLanding({ store }: { store: AppStore }): ReactElem
           {t('sessions.browser.browse')}
         </button>
       </div>
-      <button
-        className="dsh-button dsh-button--ghost"
-        disabled={busy}
-        onClick={() => run(() => store.startTemporaryChat())}
-      >
-        {t('sessions.browser.temporary')}
-      </button>
       {failed ? <p role="alert">{t('sessions.browser.openFailed')}</p> : null}
     </section>
   )

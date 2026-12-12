@@ -1,23 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { DshBackend, SessionDetail, WorkspaceSummary } from '@dsh-vscode/domain'
 
-import type * as RegisterWorkspaceFolders from '../backend/register-workspace-folders.js'
-
 vi.mock('vscode', () => ({
   workspace: { isTrusted: true },
 }))
-
-vi.mock(
-  '../backend/register-workspace-folders.js',
-  async (load): Promise<typeof RegisterWorkspaceFolders> => ({
-    ...(await load<typeof RegisterWorkspaceFolders>()),
-    registerWorkspaceFolders: (
-      paths: readonly string[],
-      workspaces: readonly WorkspaceSummary[],
-    ): Promise<readonly WorkspaceSummary[]> =>
-      Promise.resolve(workspaces.filter(({ path }) => path !== undefined && paths.includes(path))),
-  }),
-)
 
 import { createSessionScope, requireCatalogOwnedSession } from './session-scope.js'
 
@@ -86,7 +72,6 @@ function scopeWith(overrides: {
       }),
     } as never,
     workspaceUseCases: { list: () => Promise.resolve([workspace]) } as never,
-    temporaryWorkspaceManager: {} as never,
     currentWorkspaceFolders: () => [{ uri: { fsPath: '/project' } }] as never,
     currentWorkspaceFolder: () => ({ uri: { fsPath: '/project' } }) as never,
   })
@@ -171,7 +156,6 @@ it.each(['parent', 'child'] as const)(
     const scope = createSessionScope({
       backendService: { requireBackend: () => backend } as never,
       workspaceUseCases: { list: () => Promise.resolve([child]) } as never,
-      temporaryWorkspaceManager: {} as never,
       currentWorkspaceFolders: () => [{ uri: { fsPath: child.path } }] as never,
       currentWorkspaceFolder: () => undefined,
       parentWorkspaces: {

@@ -1,3 +1,4 @@
+import { sessionTargets } from './session-targets.js'
 import { SidebarHandoff } from './sidebar-handoff.js'
 import { workspaceBrowser } from './workspace-browser.js'
 import { AppError } from '@dsh-vscode/domain'
@@ -114,7 +115,6 @@ export function createRequestGateway(deps: RequestGatewayDependencies): RequestG
     providerSettingsUseCases,
     advancedUseCases,
     exportUseCases,
-    temporaryWorkspaceManager,
     attachmentTokens,
     editorContextUseCases,
     contextOwnerForSession,
@@ -137,27 +137,11 @@ export function createRequestGateway(deps: RequestGatewayDependencies): RequestG
       ),
   })
   const publicValue = (value: unknown): unknown =>
-    projectPublicValue(value, [
-      ...currentWorkspaceFolders().map((folder) => folder.uri.fsPath),
-      ...(temporaryWorkspaceManager.current?.path === undefined
-        ? []
-        : [temporaryWorkspaceManager.current.path]),
-      ...(temporaryWorkspaceManager.reference?.path === undefined
-        ? []
-        : [temporaryWorkspaceManager.reference.path]),
-    ])
+    projectPublicValue(value, [...currentWorkspaceFolders().map((folder) => folder.uri.fsPath)])
   const openMarkdownLink = async (href: string, revealInFolder = false): Promise<OpenLinkResult> => {
     const target = href.trim()
     const fileUri = target.toLowerCase().startsWith('file:') ? vscode.Uri.parse(target) : undefined
-    const roots = [
-      ...currentWorkspaceFolders().map((folder) => folder.uri.fsPath),
-      ...(temporaryWorkspaceManager.current?.path === undefined
-        ? []
-        : [temporaryWorkspaceManager.current.path]),
-      ...(temporaryWorkspaceManager.reference?.path === undefined
-        ? []
-        : [temporaryWorkspaceManager.reference.path]),
-    ]
+    const roots = [...currentWorkspaceFolders().map((folder) => folder.uri.fsPath)]
     const resolved = resolveLinkTarget({
       href: target,
       roots,
@@ -200,6 +184,7 @@ export function createRequestGateway(deps: RequestGatewayDependencies): RequestG
   }
   const sessionRequestFor = (surfaceId: string | undefined): ReturnType<typeof createSessionRequestHandler> =>
     createSessionRequestHandler({
+      context: deps.context,
       ...(deps.readCurrentWorkspaceDirectory === undefined
         ? {}
         : {
@@ -433,12 +418,9 @@ export function createRequestGateway(deps: RequestGatewayDependencies): RequestG
           configuration.read().connection.mode,
         ),
       )
-    const isTemporarySessionCreate =
-      request.type === 'session.create' && currentWorkspaceFolders().length === 0
     if (
       !vscode.workspace.isTrusted &&
       requiresTrustedWorkspace(request.type) &&
-      !isTemporarySessionCreate &&
       request.type !== 'interaction.permission.respond'
     )
       throw workspaceTrustRequired()
@@ -514,16 +496,14 @@ export function createRequestGateway(deps: RequestGatewayDependencies): RequestG
     if (request.type === 'workspace.list') {
       if (deps.readCurrentWorkspaceDirectory !== undefined) {
         const { workspaces, pinnedWorkspaces, registry } = await deps.readCurrentWorkspaceDirectory(signal)
-        const archivedSessionIds =
-          workspaces.length === 0 && currentWorkspaceFolders().length === 0
-            ? []
-            : [...registry.archivedSessionIds]
+        const archivedSessionIds = [...registry.archivedSessionIds]
         return publicValue({
           items: [
             ...workspaces.map(publicWorkspaceSummary),
             ...(pinnedWorkspaces ?? []).map(publicWorkspaceSummary),
           ],
           archivedSessionIds,
+          targets: sessionTargets(deps, workspaces),
         })
       }
       const workspaces = await listCurrentWorkspaces(signal)
@@ -543,11 +523,7 @@ export function createRequestGateway(deps: RequestGatewayDependencies): RequestG
     }
     if (request.type === 'workspace.remove') {
       await requireCurrentWorkspaceId(request.payload.workspaceId, signal)
-      const removesTemporaryWorkspace =
-        request.payload.workspaceId === temporaryWorkspaceManager.current?.id ||
-        request.payload.workspaceId === temporaryWorkspaceManager.reference?.id
       const result = await workspaceUseCases.remove(request.payload.workspaceId, signal)
-      if (removesTemporaryWorkspace) await temporaryWorkspaceManager.forget(true)
       return result
     }
     if (request.type === 'workspace.move') {

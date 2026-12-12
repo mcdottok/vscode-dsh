@@ -19,7 +19,6 @@ import {
   type HostMessage,
 } from '@dsh-vscode/webview-protocol'
 import type { ConnectionStateSource, RedactedDiagnostics } from '../backend/diagnostics.js'
-import type { TemporaryWorkspaceManager } from '../backend/temporary-workspace.js'
 import { sanitizePublicValue } from '../view/public-value.js'
 import type { WebviewSurface } from '../view/webview-surface.js'
 import type { WebviewDeliveryFailure, WebviewSurfaceRegistry } from '../view/webview-surface-registry.js'
@@ -81,7 +80,6 @@ export interface HostEventPipelineDependencies {
   readonly editorContextUseCases: EditorContextUseCases
   readonly featureOwner: () => EditorContextOwner
   readonly currentWorkspaceFolders: () => readonly vscode.WorkspaceFolder[]
-  readonly temporaryWorkspaceManager: TemporaryWorkspaceManager
   /** Shared cell so a publisher can be installed after the runtime assembly. */
   readonly runtimeUpdateProgress: { current: (progress: DshRuntimeUpdateProgress) => void }
 }
@@ -116,7 +114,6 @@ export function createHostEventPipeline(deps: HostEventPipelineDependencies): Ho
     editorContextUseCases,
     featureOwner,
     currentWorkspaceFolders,
-    temporaryWorkspaceManager,
     runtimeUpdateProgress,
   } = deps
   let featureLocalSequence = 0
@@ -343,15 +340,7 @@ export function createHostEventPipeline(deps: HostEventPipelineDependencies): Ho
       isCurrent,
     )
   const publicControlEvent = (event: BackendEvent): unknown =>
-    sanitizePublicValue(event, undefined, [
-      ...currentWorkspaceFolders().map((folder) => folder.uri.fsPath),
-      ...(temporaryWorkspaceManager.current?.path === undefined
-        ? []
-        : [temporaryWorkspaceManager.current.path]),
-      ...(temporaryWorkspaceManager.reference?.path === undefined
-        ? []
-        : [temporaryWorkspaceManager.reference.path]),
-    ])
+    sanitizePublicValue(event, undefined, [...currentWorkspaceFolders().map((folder) => folder.uri.fsPath)])
   const postBackendEvent = (backend: DshBackend, event: BackendEvent): Promise<boolean> => {
     // Reject the previous backend before it can mutate the current view.
     const isCurrent = (): boolean => {

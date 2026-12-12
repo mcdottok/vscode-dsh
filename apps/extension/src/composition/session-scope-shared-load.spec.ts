@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AppError, type SessionDetail, type WorkspaceSummary } from '@dsh-vscode/domain'
 
-import type * as RegisterWorkspaceFolders from '../backend/register-workspace-folders.js'
 import type * as SessionOwnership from '../view/session-ownership.js'
 
 vi.mock('vscode', () => ({
@@ -12,17 +11,6 @@ vi.mock('../view/session-ownership.js', async (load) => ({
   ...(await load<typeof SessionOwnership>()),
   ownsCurrentWorkspaceSession: (): Promise<boolean> => Promise.resolve(true),
 }))
-
-vi.mock(
-  '../backend/register-workspace-folders.js',
-  async (load): Promise<typeof RegisterWorkspaceFolders> => ({
-    ...(await load<typeof RegisterWorkspaceFolders>()),
-    registerWorkspaceFolders: (
-      _paths: readonly string[],
-      workspaces: readonly WorkspaceSummary[],
-    ): Promise<readonly WorkspaceSummary[]> => Promise.resolve(workspaces),
-  }),
-)
 
 import { createSessionScope } from './session-scope.js'
 
@@ -70,7 +58,6 @@ function scopeWithGatedWorkspaceRead(): {
           release = () => resolve([workspace])
         }),
     } as never,
-    temporaryWorkspaceManager: {} as never,
     currentWorkspaceFolders: () => [{ uri: { fsPath: '/project' } }] as never,
     currentWorkspaceFolder: () => ({ uri: { fsPath: '/project' } }) as never,
   })

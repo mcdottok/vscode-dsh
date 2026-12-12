@@ -93,11 +93,18 @@ export function createSessionCreationActions(
     stageSession: (workspaceId, presetId) =>
       new Promise<void>((resolve) => {
         const state = getState()
-        const workspace =
-          workspaceId === undefined
-            ? state.workspaces.find((entry) => entry.pinnedFolder === undefined)
-            : state.workspaces.find((entry) => entry.id === workspaceId)
-        if (workspace === undefined) throw new Error(translate('app.workspaceLoadingDescription'))
+        const targetId =
+          workspaceId ??
+          (state.targets === undefined
+            ? state.workspaces.find((entry) => !entry.pinnedFolder)?.id
+            : (state.targets.find((t) => t.preferred)?.id ?? ''))
+        if (
+          targetId === undefined ||
+          (!state.targets?.some((t) => t.id === targetId) &&
+            !state.workspaces.some((w) => w.id === targetId) &&
+            !(targetId === '' && state.targets?.length))
+        )
+          throw new Error(translate('app.workspaceLoadingDescription'))
         const defaultConfiguration = createDefaultConfiguration(state, getComposerPreferences())
         const configuration =
           presetId === undefined ? defaultConfiguration : { ...defaultConfiguration, preset: presetId }
@@ -114,7 +121,7 @@ export function createSessionCreationActions(
         setState((current) => ({
           ...current,
           ...clearedActiveSession(current, current.activeSessionId ?? ''),
-          pendingSession: { revision, workspaceId: workspace.id, configuration },
+          pendingSession: { revision, workspaceId: targetId, configuration },
           sessionStartup: { kind: 'ready' },
           editorContext: [],
           editorContextAvailableKinds: [],
@@ -178,6 +185,8 @@ export function createSessionCreationActions(
         if (sessionId === undefined) {
           const state = getState()
           const workspace = state.workspaces.find((entry) => entry.id === pending.workspaceId)
+          const folder = state.targets?.find((t) => t.kind !== 'workspace' && t.id === pending.workspaceId)
+          if (!workspace && !folder) throw new Error(translate('sessions.target.select'))
           const reusableBlank =
             workspace === undefined
               ? undefined
@@ -200,7 +209,7 @@ export function createSessionCreationActions(
                   type: 'session.create',
                   requestId: requestId(),
                   payload: {
-                    workspaceId: pending.workspaceId,
+                    ...(folder ? { folderId: folder.id } : { workspaceId: pending.workspaceId }),
                     ...(rc11ReusableBlank === undefined
                       ? {}
                       : { sessionId: rc11ReusableBlank.id, reuseWorkspaceBlank: true as const }),
@@ -273,11 +282,17 @@ export function createSessionCreationActions(
     createSession: async (workspaceId, presetId) => {
       const navigationIntent = nextOpenIntent()
       const state = getState()
+      const folder = state.targets?.find(
+        (t) => t.kind !== 'workspace' && (workspaceId === undefined ? t.preferred : t.id === workspaceId),
+      )
+      if (!workspaceId && state.targets && !state.targets.some((t) => t.preferred))
+        throw new Error(translate('sessions.target.select'))
+      workspaceId ??= state.targets?.find((t) => t.preferred)?.id
       const workspace =
         workspaceId === undefined
           ? state.workspaces.find((entry) => entry.pinnedFolder === undefined)
           : state.workspaces.find((entry) => entry.id === workspaceId)
-      if (workspaceId !== undefined && workspace === undefined)
+      if (workspaceId !== undefined && workspace === undefined && !folder)
         throw new Error(translate('app.workspaceLoadingDescription'))
       const defaultConfiguration = createDefaultConfiguration(state, getComposerPreferences())
       const configuration =
@@ -295,7 +310,11 @@ export function createSessionCreationActions(
         type: 'session.create',
         requestId: requestId(),
         payload: {
-          ...(workspace === undefined ? {} : { workspaceId: workspace.id }),
+          ...(folder
+            ? { folderId: folder.id }
+            : workspace === undefined
+              ? {}
+              : { workspaceId: workspace.id }),
           ...(rc11ReusableBlank === undefined
             ? {}
             : { sessionId: rc11ReusableBlank.id, reuseWorkspaceBlank: true as const }),

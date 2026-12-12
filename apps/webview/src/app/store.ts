@@ -1,3 +1,4 @@
+import { translate } from '../i18n.js'
 import type { AgentConfiguration, BackendEvent, SubagentCatalog, SubagentView } from '@dsh-vscode/domain'
 import type { FeatureRequest } from '@dsh-vscode/webview-protocol'
 import { PluginInstallRecoveryController } from './plugin-install-recovery.js'
@@ -517,9 +518,9 @@ export function createAppStore(client = new ProtocolClient(getVsCodeApi())): App
         manualOpenOwner === undefined &&
         pendingOpenBuffer.sessionId === undefined &&
         state.sessionStartup?.kind !== 'unavailable' &&
-        state.workspaces.length > 0
+        (state.targets?.length ?? state.workspaces.length) > 0
       )
-        await sessionCreationActions.stageSession(state.workspaces[0]?.id)
+        await sessionCreationActions.stageSession()
 
       // The command directory is also advisory during startup. The session
       // opener starts the same deduplicated load for the active session, while
@@ -852,8 +853,9 @@ export function createAppStore(client = new ProtocolClient(getVsCodeApi())): App
     const sessionId =
       startupCandidate === persistedWebviewState.activeSessionId ? startupCandidate : undefined
     if (sessionId === undefined) {
-      if (state.workspaces.length === 0 || state.pendingSession !== undefined) return Promise.resolve()
-      return sessionCreationActions.stageSession(state.workspaces[0]?.id)
+      if ((state.targets?.length ?? state.workspaces.length) === 0 || state.pendingSession !== undefined)
+        return Promise.resolve()
+      return sessionCreationActions.stageSession()
     }
     const title = state.sessions.find((session) => session.id === sessionId)?.title.trim()
     setState((current) => ({
@@ -1042,17 +1044,40 @@ export function createAppStore(client = new ProtocolClient(getVsCodeApi())): App
       client
         .request<unknown>({ type: 'runtime.action', requestId: requestId(), payload: { action } })
         .then(() => undefined),
-    startTemporaryChat: async () => {
+    selectDraftTarget: (id) => {
+      if (pendingSend || !state.targets?.some((t) => t.id === id)) return
+      setState((current) =>
+        current.pendingSession && !current.pendingSession.createdSessionId
+          ? { ...current, pendingSession: { ...current.pendingSession, workspaceId: id } }
+          : current,
+      )
+    },
+    registerDraftFolder: async () => {
+      const pending = state.pendingSession
+      if (
+        !pending ||
+        pendingSend ||
+        !state.targets?.some((t) => t.id === pending.workspaceId && t.kind === 'folder')
+      )
+        throw new Error(translate('app.error.createSession'))
       const result = object(
         await client.request<unknown>({
           type: 'workspace.browser',
           requestId: requestId(),
-          payload: { action: 'temporary' },
+          payload: { action: 'register', folderId: pending.workspaceId },
         }),
       )
+      const id = result?.workspaceId
+      if (typeof id !== 'string') throw new Error(translate('app.error.createSession'))
       await refresh()
-      if (typeof result?.workspaceId === 'string' && state.pendingSession === undefined)
-        await sessionCreationActions.stageSession(result.workspaceId)
+      setState((current) =>
+        current.pendingSession?.revision === pending.revision &&
+        current.pendingSession.workspaceId === pending.workspaceId &&
+        !current.pendingSession.createdSessionId &&
+        current.workspaces.some((w) => w.id === id)
+          ? { ...current, pendingSession: { ...current.pendingSession, workspaceId: id } }
+          : current,
+      )
     },
     workspaceBrowser: async (action, workspaceId, sessionId, beforeSequence, signal) => {
       const result = await client.request<unknown>(

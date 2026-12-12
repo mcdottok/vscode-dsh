@@ -16,7 +16,6 @@ import type {
 } from '@dsh-vscode/application'
 import type { FeatureRequest } from '@dsh-vscode/webview-protocol'
 import type { DshRuntimeLocator } from '../backend/runtime-locator.js'
-import type { TemporaryWorkspaceManager } from '../backend/temporary-workspace.js'
 import type { VsCodeConfigurationSource } from '../config/configuration-source.js'
 import type { RedactedDiagnostics } from '../backend/diagnostics.js'
 import type { EditorContextProvider } from '../editor/editor-context-provider.js'
@@ -80,7 +79,6 @@ export interface RequestGatewayDependencies {
   readonly providerSettingsUseCases: ProviderSettingsUseCases
   readonly advancedUseCases: AdvancedAgentUseCases
   readonly exportUseCases: ExportUseCases
-  readonly temporaryWorkspaceManager: TemporaryWorkspaceManager
   readonly attachmentTokens: AttachmentStore
   readonly editorContextUseCases: EditorContextUseCases
   readonly contextOwnerForSession: FeatureContext['contextOwnerForSession']

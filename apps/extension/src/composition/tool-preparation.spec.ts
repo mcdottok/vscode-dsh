@@ -50,7 +50,6 @@ function fixture(roots: readonly string[] = []): {
       return Promise.resolve(true)
     },
     currentWorkspaceFolders: () => roots.map((fsPath) => ({ uri: { fsPath } })),
-    temporaryWorkspaceManager: {},
     runtimeUpdateProgress: {},
     backendService: { requireBackend: () => current },
   } as unknown as HostEventPipelineDependencies)

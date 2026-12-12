@@ -365,7 +365,7 @@ describe('workspace browser Host boundary', () => {
     const untrusted = fixture()
     native.trusted = false
     await expect(untrusted.request(payload)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
-    await expect(untrusted.request({ action: 'temporary' })).rejects.toMatchObject({
+    await expect(untrusted.request({ action: 'register', folderId: 'missing' })).rejects.toMatchObject({
       code: 'PERMISSION_DENIED',
     })
     expect(untrusted.ensure).not.toHaveBeenCalled()

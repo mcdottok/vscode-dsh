@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SessionSummary } from '@dsh-vscode/domain'
 import {
   projectSessionLists,
+  ungroupedSessions,
   readOrderDrag,
   type SessionListProjectionInput,
 } from './session-drawer-model.js'
@@ -60,6 +61,19 @@ describe('workspace membership projection', () => {
     t: (key) => key,
   }
 
+  it('keeps ungrouped forks searchable without duplicating attached, archived or subagent rows', () => {
+    const fork = { ...session('fork', ''), parentSessionId: 'parent' }
+    const data: SessionListProjectionInput = {
+      ...input,
+      sessions: [fork, fork, session('s1', ''), { ...session('agent', ''), origin: 'subagent' }],
+      archivedSessions: [session('old', '')],
+    }
+    expect(ungroupedSessions(data, [workspace])).toEqual([fork])
+    expect(ungroupedSessions({ ...data, archiveFilter: 'archived' }, [workspace])).toEqual(
+      data.archivedSessions,
+    )
+    expect(ungroupedSessions({ ...data, query: 'nothing' }, [workspace])).toEqual([])
+  })
   it('retains explicit membership, direct ownership, manual order and the current blank', () => {
     expect(projectSessionLists(input).grouped[0]?.sessions.map(({ id }) => id)).toEqual([
       'current-blank',

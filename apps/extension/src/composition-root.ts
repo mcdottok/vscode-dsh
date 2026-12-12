@@ -1,3 +1,4 @@
+import { managedDirectory } from './composition/session-targets.js'
 import * as vscode from 'vscode'
 import { DesktopPairing } from './backend/desktop-pairing.js'
 import { canRecoverDesktop, desktopRecoveryState } from './backend/desktop-recovery.js'
@@ -170,7 +171,6 @@ export function createCompositionRoot(context: vscode.ExtensionContext): Composi
     providerSettingsUseCases,
     advancedUseCases,
     exportUseCases,
-    temporaryWorkspaceManager,
     attachmentTokens,
     editorContextProvider,
     editorContextUseCases,
@@ -198,9 +198,9 @@ export function createCompositionRoot(context: vscode.ExtensionContext): Composi
     requireOwnedPermission,
     requireOwnedQuestion,
   } = createSessionScope({
+    managedDirectory: managedDirectory(context),
     backendService,
     workspaceUseCases,
-    temporaryWorkspaceManager,
     currentWorkspaceFolders,
     currentWorkspaceFolder,
     parentWorkspaces,
@@ -230,15 +230,7 @@ export function createCompositionRoot(context: vscode.ExtensionContext): Composi
         publicValue: (value, cwd) =>
           publicValue(
             value,
-            [
-              ...currentWorkspaceFolders().map((folder) => folder.uri.fsPath),
-              ...(temporaryWorkspaceManager.current?.path === undefined
-                ? []
-                : [temporaryWorkspaceManager.current.path]),
-              ...(temporaryWorkspaceManager.reference?.path === undefined
-                ? []
-                : [temporaryWorkspaceManager.reference.path]),
-            ],
+            [...currentWorkspaceFolders().map((folder) => folder.uri.fsPath)],
             hasLocalWorkspaceAuthority(currentConnectedBackend()) ? cwd : undefined,
           ),
         post: (window) => postEventTo(surfaceId, 'session.transcript', window, isCurrent),
@@ -279,7 +271,6 @@ export function createCompositionRoot(context: vscode.ExtensionContext): Composi
     editorContextUseCases,
     featureOwner,
     currentWorkspaceFolders,
-    temporaryWorkspaceManager,
     runtimeUpdateProgress,
   })
   const publishState: typeof publishRawState = (state, source) => {
@@ -597,7 +588,6 @@ export function createCompositionRoot(context: vscode.ExtensionContext): Composi
     providerSettingsUseCases,
     advancedUseCases,
     exportUseCases,
-    temporaryWorkspaceManager,
     attachmentTokens,
     editorContextUseCases,
     contextOwnerForSession,

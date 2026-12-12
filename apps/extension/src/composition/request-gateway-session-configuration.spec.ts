@@ -93,7 +93,6 @@ function harness(): {
     requireCurrentWorkspaceSession: guard,
     currentWorkspaceFolders: () => [{ uri: { fsPath: '/project' }, name: 'project', index: 0 }],
     workspaceFolderIdForSession: () => 'folder',
-    temporaryWorkspaceManager: {},
     post: (message: unknown) => {
       sent.push(message)
       return Promise.resolve(true)

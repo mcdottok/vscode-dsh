@@ -52,6 +52,7 @@ export function WorkspaceBrowserGroups(props: {
   activeWorkspaceId?: string | undefined
   query: string
   archiveFilter: string
+  renderUngrouped?: () => ReactNode
   renderHeader: (workspace: WorkspaceSummary, disclosure: WorkspaceDisclosure) => ReactNode
   renderCurrent: (workspace: WorkspaceSummary) => ReactNode
   onCreate: (workspaceId: string) => void
@@ -247,6 +248,9 @@ export function WorkspaceBrowserGroups(props: {
     props.workspaces[0]
   const isCurrentGroupOpen = (id: string): boolean =>
     currentGroupOverrides.get(id) ?? (props.query !== '' || id === defaultWorkspace?.id)
+  const ungroupedOpen =
+    currentGroupOverrides.get('') ??
+    (props.query !== '' || props.activeWorkspaceId === '' || !props.workspaces.length)
   const pathHintAnchor = visiblePathHint?.target.anchor.getBoundingClientRect()
   const showPathHintAbove = pathHintAnchor !== undefined && pathHintAnchor.bottom > window.innerHeight / 2
   const pathHintLeft = Math.max(10, pathHintAnchor?.left ?? 0)
@@ -342,6 +346,24 @@ export function WorkspaceBrowserGroups(props: {
           </section>
         )
       })}
+      {props.renderUngrouped && (
+        <section className="dsh-workspace-browser__group">
+          <button
+            className="dsh-workspace-browser__heading"
+            type="button"
+            aria-expanded={ungroupedOpen}
+            aria-controls={disclosureId + '-ungrouped'}
+            onClick={() => setCurrentGroupOverrides((previous) => new Map(previous).set('', !ungroupedOpen))}
+          >
+            <Icon name="chevron-right" className="dsh-workspace-browser__chevron" />
+            <Icon name="folder" />
+            <strong>{t('sessions.ungrouped')}</strong>
+          </button>
+          <AnimatedDisclosure id={disclosureId + '-ungrouped'} open={ungroupedOpen}>
+            {props.renderUngrouped()}
+          </AnimatedDisclosure>
+        </section>
+      )}
       {others.length === 0 ? null : (
         <p className="dsh-workspace-browser__label">{t('sessions.browser.others')}</p>
       )}

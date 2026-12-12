@@ -39,6 +39,7 @@ import {
   sanitizeSearchQuery,
   workspaceDisplayName,
   workspaceSessionsFor,
+  ungroupedSessions,
   filterWorkspaceSessions,
   type ArchiveFilter,
   type RenameTarget,
@@ -792,6 +793,16 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
                   archiveFilter={archiveFilter}
                   onCreate={props.onCreate}
                   renderHeader={renderWorkspaceCard}
+                  renderUngrouped={() => {
+                    const rows = ungroupedSessions(listProjectionInput, props.workspaces)
+                    return rows.length ? (
+                      <ul className="dsh-session-switcher__list" aria-label={t('sessions.ungrouped')}>
+                        {rows.map((session) => renderSessionRow(session))}
+                      </ul>
+                    ) : (
+                      <p className="dsh-session-switcher__empty">{t('sessions.ungroupedEmpty')}</p>
+                    )
+                  }}
                   renderCurrent={(workspace) => (
                     <ul className="dsh-session-switcher__list" aria-label={workspace.name}>
                       {(archiveFilter === 'hide'
@@ -823,7 +834,7 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
               <>
                 {query === '' ? workspaceNavigation : null}
                 {archiveFilter === 'archived' ? null : selectedWorkspace === undefined && query === '' ? (
-                  <p className="dsh-session-switcher__empty">{t('sessions.temporary')}</p>
+                  <p className="dsh-session-switcher__empty">{t('sessions.ungrouped')}</p>
                 ) : workspaceDisplay === 'grouped' ? (
                   <>
                     {matchedWorkspaceGroups.length === 0 && contentSearchResults.length === 0 ? (

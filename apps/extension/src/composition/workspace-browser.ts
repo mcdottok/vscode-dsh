@@ -1,3 +1,4 @@
+import { registerFolder } from './session-targets.js'
 import * as vscode from 'vscode'
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
@@ -27,9 +28,11 @@ export async function workspaceBrowser(
     await vscode.commands.executeCommand('workbench.action.files.openFolder')
     return {}
   }
-  if (request.action === 'temporary') {
-    if (!vscode.workspace.isTrusted) throw denied()
-    const workspace = await deps.ensureCurrentWorkspace(undefined, signal)
+  if (request.action === 'register') {
+    if (!vscode.workspace.isTrusted || !request.folderId) throw denied()
+    const workspace = await registerFolder(deps, request.folderId, signal)
+    deps.invalidateCurrentWorkspaceSessionDetails?.()
+    await deps.postEvent('workspace.changed', {})
     return { workspaceId: workspace.id }
   }
   if (request.action === 'resume') {

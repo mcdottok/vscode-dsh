@@ -1,3 +1,4 @@
+import { resolveFolder } from './session-targets.js'
 import * as vscode from 'vscode'
 import { AppError, type SessionSummary } from '@dsh-vscode/domain'
 import type { WebviewRequest } from '@dsh-vscode/webview-protocol'
@@ -13,6 +14,7 @@ import { sessionDirectoryRelation } from './parent-workspaces.js'
 type SessionRequest = Extract<WebviewRequest, { type: `session.${string}` }>
 type SessionDependencies = Pick<
   RequestGatewayDependencies,
+  | 'context'
   | 'backendService'
   | 'workspaceUseCases'
   | 'sessionUseCases'
@@ -117,6 +119,12 @@ export function createSessionRequestHandler(
             rebaseline: false,
           })
         }
+        if (detail.origin === 'subagent')
+          throw new AppError({
+            code: 'PERMISSION_DENIED',
+            message: 'Open subagents from the parent session.',
+            retryable: false,
+          })
         const transcript = await deps.transcript.installWithContext(detail, generation, signal)
         return publicValue(
           withSessionWorkspaceScope({
@@ -176,18 +184,31 @@ export function createSessionRequestHandler(
     }
 
     if (request.type === 'session.create') {
-      const workspace = await ensureCurrentWorkspace(request.payload.workspaceId, signal)
+      const backend = backendService.requireBackend()
       const resolvedConfiguration = await modelUseCases.resolveSessionConfiguration(
         request.payload.configuration,
         signal,
       )
+      const target =
+        request.payload.folderId === undefined
+          ? {
+              workspaceId: (await ensureCurrentWorkspace(request.payload.workspaceId, signal)).id,
+              ...(request.payload.sessionId === undefined ? {} : { sessionId: request.payload.sessionId }),
+              ...(request.payload.reuseWorkspaceBlank === true ? { reuseWorkspaceBlank: true as const } : {}),
+            }
+          : { cwd: (await resolveFolder(deps, request.payload.folderId, false, signal)).cwd }
+      signal.throwIfAborted()
+      if (backendService.requireBackend() !== backend || !vscode.workspace.isTrusted)
+        throw new AppError({
+          code: 'PERMISSION_DENIED',
+          message: 'The session target changed.',
+          retryable: false,
+        })
       return publicValue(
         withSessionWorkspaceScope(
           await sessionUseCases.create(
             {
-              workspaceId: workspace.id,
-              ...(request.payload.sessionId === undefined ? {} : { sessionId: request.payload.sessionId }),
-              ...(request.payload.reuseWorkspaceBlank === true ? { reuseWorkspaceBlank: true as const } : {}),
+              ...target,
               ...(request.payload.title === undefined ? {} : { title: request.payload.title }),
               configuration: resolvedConfiguration,
             },

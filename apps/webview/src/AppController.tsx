@@ -853,14 +853,15 @@ const useAppControllerImpl = () => {
     ],
   )
   const headerOnNewSession = useStableCallback((): void => {
-    if (state.workspaces.length === 0) {
+    if ((state.targets?.length ?? state.workspaces.length) === 0) {
       store.setDrawer('sessions')
       return
     }
     const preferred = active?.workspaceId ?? state.pendingSession?.workspaceId
     const currentWorkspaces = state.workspaces.filter((workspace) => workspace.pinnedFolder === undefined)
     void beginNewDraft(
-      (currentWorkspaces.find(({ id }) => id === preferred) ?? currentWorkspaces[0])?.id,
+      currentWorkspaces.find(({ id }) => id === preferred)?.id ??
+        state.targets?.find((target) => target.id === preferred)?.id,
     ).catch((reason: unknown) =>
       setError(reason instanceof Error ? reason.message : t('app.error.createSession')),
     )

@@ -25,7 +25,8 @@ export async function listScopedSessions(
   const workspaces = directory?.workspaces ?? (await deps.listCurrentWorkspaces(signal))
   const pinned = directory?.pinnedWorkspaces ?? []
   signal.throwIfAborted()
-  if (workspaces.length === 0 && folders.length === 0) return { items: [] }
+  if (directory?.registry === undefined && workspaces.length === 0 && folders.length === 0)
+    return { items: [] }
   const workspaceIds = new Set(workspaces.map((workspace) => workspace.id))
   const sessionIds = new Set(workspaces.flatMap((workspace) => workspace.sessionIds ?? []))
   const workspaceId = query.workspaceId
@@ -34,6 +35,8 @@ export async function listScopedSessions(
   if (workspaceId !== undefined && !workspaceIds.has(workspaceId) && requestedPin === undefined)
     return { items: [] }
   const inCurrentWorkspace = (session: SessionSummary): boolean => {
+    if (session.origin === 'subagent') return false
+    if (directory?.registry !== undefined && workspaceId === undefined && !session.workspaceId) return true
     if (requestedPin !== undefined) return belongsToPinnedWorkspace(session, requestedPin)
     const belongs =
       (workspaceId === undefined
