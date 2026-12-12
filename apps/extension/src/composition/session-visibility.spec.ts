@@ -10,7 +10,8 @@ import {
 
 describe('session visibility', () => {
   it('falls back to the default fragments only while the setting is unset', () => {
-    expect(parseSessionFilters(undefined)).toEqual([DEFAULT_SESSION_FILTER])
+    expect(DEFAULT_SESSION_FILTER).toBe('')
+    expect(parseSessionFilters(undefined)).toEqual([])
     expect(parseSessionFilters('')).toEqual([])
   })
 

@@ -165,6 +165,7 @@ describe('workspace browser Host boundary', () => {
 
   it('hides external scratch sessions from another workspace list without guessing unloaded counts', async () => {
     const f = fixture(true)
+    native.config = 'mnemon-'
     f.workspace.sessionIds = ['s1', 'mnemon-review-v1-aa94ed74']
     f.workspace.sessionCount = 2
     const listed = (await f.request({ action: 'list' })) as {

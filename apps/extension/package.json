@@ -420,9 +420,9 @@
         },
         "dsh.sessions.filter": {
           "type": "string",
-          "default": "mnemon-",
+          "default": "",
           "scope": "application",
-          "markdownDescription": "Comma-separated fragments. A Session whose id contains any fragment stays out of the session list. Leave empty to list every Session."
+          "markdownDescription": "Hide sessions in other workspaces whose IDs contain any comma-separated fragment (case-insensitive). Leave empty to disable this filter."
         },
         "dsh.editor.enabled": {
           "type": "boolean",

@@ -169,29 +169,6 @@ export function GeneralSettingsTab(input: GeneralSettingsTabProps): ReactElement
           control={renderFontSizeControl(props.conversationFontSize, props.onConversationFontSizeChange, t)}
         />
       </SettingCard>
-      {props.onSetSessionFilter === undefined ? null : (
-        <SettingCard ariaLabel={t('settings.pluginSettings')} title={t('settings.pluginSettings')}>
-          <SettingRow
-            title={t('settings.sessionFilter.label')}
-            description={t('settings.sessionFilter.hint')}
-            control={renderSessionFilterControl({
-              value: settingsState?.value?.sessionFilter ?? '',
-              disabled: settingsState?.value === undefined || savingSessionFilter,
-              saving: savingSessionFilter,
-              invalid: sessionFilterError,
-              onCommit: changeSessionFilter,
-              translate: t,
-            })}
-            footer={
-              sessionFilterError ? (
-                <span className="dsh-settings__error" id={SESSION_FILTER_ERROR_ID} role="alert">
-                  {t('settings.sessionFilter.error')}
-                </span>
-              ) : undefined
-            }
-          />
-        </SettingCard>
-      )}
       <SettingCard ariaLabel={t('settings.preferences')} title={t('settings.preferences')}>
         {dshState.status === 'loading' ? (
           <p className="dsh-settings__empty" role="status">
@@ -269,6 +246,29 @@ export function GeneralSettingsTab(input: GeneralSettingsTabProps): ReactElement
           </>
         )}
       </SettingCard>
+      {props.onSetSessionFilter === undefined ? null : (
+        <SettingCard ariaLabel={t('settings.pluginSettings')} title={t('settings.pluginSettings')}>
+          <SettingRow
+            title={t('settings.sessionFilter.label')}
+            description={t('settings.sessionFilter.hint')}
+            control={renderSessionFilterControl({
+              value: settingsState?.value?.sessionFilter ?? '',
+              disabled: settingsState?.value === undefined || savingSessionFilter,
+              saving: savingSessionFilter,
+              invalid: sessionFilterError,
+              onCommit: changeSessionFilter,
+              translate: t,
+            })}
+            footer={
+              sessionFilterError ? (
+                <span className="dsh-settings__error" id={SESSION_FILTER_ERROR_ID} role="alert">
+                  {t('settings.sessionFilter.error')}
+                </span>
+              ) : undefined
+            }
+          />
+        </SettingCard>
+      )}
       <SettingCard ariaLabel={t('settings.keyboardShortcuts')}>
         <SettingRow
           title={t('settings.keyboardShortcuts')}

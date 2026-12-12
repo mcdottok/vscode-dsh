@@ -665,8 +665,8 @@ describe('SettingsDrawer', () => {
     const position = (element: Element): number => Array.from(panel.children).indexOf(element)
 
     expect(position(interfaceSettings)).toBe(position(about) + 1)
-    expect(position(pluginSettings)).toBe(position(interfaceSettings) + 1)
-    expect(position(preferences)).toBe(position(pluginSettings) + 1)
+    expect(position(preferences)).toBe(position(interfaceSettings) + 1)
+    expect(position(pluginSettings)).toBe(position(preferences) + 1)
     expect(within(pluginSettings).getByRole('textbox', { name: 'Session filter' })).toBeDefined()
     expect(within(interfaceSettings).getByRole('group', { name: 'Interface language' })).toBeDefined()
     expect(within(interfaceSettings).getByRole('group', { name: 'Appearance' })).toBeDefined()

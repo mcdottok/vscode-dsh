@@ -974,7 +974,7 @@
   "settings.extensionPreferences": "界面设置",
   "settings.pluginSettings": "插件设置",
   "settings.sessionFilter.label": "会话过滤",
-  "settings.sessionFilter.hint": "会话的id包含以下内容时，将不出现在会话列表中，用逗号,分隔。留空则显示全部会话。",
+  "settings.sessionFilter.hint": "隐藏其他工作区中 ID 包含指定片段的会话。多个片段用英文逗号分隔，不区分大小写。留空可关闭此过滤。",
   "settings.sessionFilter.error": "无法保存会话过滤设置。",
   "settings.preferences": "DSH 偏好设置",
   "settings.loadingDsh": "正在加载 DSH 设置…",

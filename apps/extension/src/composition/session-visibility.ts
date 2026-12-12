@@ -4,16 +4,9 @@ import type { SessionSummary } from '@dsh-vscode/domain'
 export const SESSION_FILTER_NAMESPACE = 'dsh.sessions'
 export const SESSION_FILTER_KEY = 'filter'
 /** Fragments hidden before the user edits the setting in Plugin settings. */
-export const DEFAULT_SESSION_FILTER = 'mnemon-'
+export const DEFAULT_SESSION_FILTER = ''
 
-/**
- * DSH names a Session's store directory after its identifier, so background
- * automation leaves recognizably named throwaway Sessions there (the
- * `mnemon-*` scratch Sessions other tools create). Nobody in this window
- * starts or continues them, so they stay out of the session list instead of
- * reading as resumable work. The user owns the fragment list; an empty list
- * hides nothing.
- */
+/** Only other workspaces apply the optional user filter. */
 export function parseSessionFilters(raw: string | undefined): readonly string[] {
   const value = raw === undefined ? DEFAULT_SESSION_FILTER : raw
   return value

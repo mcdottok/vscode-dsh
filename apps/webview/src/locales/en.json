@@ -974,7 +974,7 @@
   "settings.extensionPreferences": "Interface settings",
   "settings.pluginSettings": "Plugin settings",
   "settings.sessionFilter.label": "Session filter",
-  "settings.sessionFilter.hint": "Sessions whose id contains any of these entries stay out of the session list. Separate entries with commas. Leave it empty to list every Session.",
+  "settings.sessionFilter.hint": "Hide sessions in other workspaces whose IDs contain any comma-separated fragment (case-insensitive). Leave empty to disable this filter.",
   "settings.sessionFilter.error": "Could not save the session filter.",
   "settings.preferences": "DSH preferences",
   "settings.loadingDsh": "Loading DSH settings…",
