@@ -5,7 +5,7 @@ import { Icon } from '../../ui/Icon.js'
 import type { Translate } from '../../i18n.js'
 import { useConversationLayout } from '../../app/ConversationLayoutProvider.js'
 import { MarkdownContent } from './MarkdownContent.js'
-import { preserveDisclosurePosition } from '../../components/common/useScrollFollow.js'
+import { preserveDisclosurePosition, useScrollFollow } from '../../components/common/useScrollFollow.js'
 import { AnimatedDisclosure } from '../../components/common/AnimatedDisclosure.js'
 import { focusedReasoningSummary, latestReasoningLines } from './reasoning-preview.js'
 
@@ -87,26 +87,51 @@ export const ReasoningDisclosure = memo(function ReasoningDisclosure(
         {focused ? null : chevron}
       </button>
       <AnimatedDisclosure id={contentId} open={expanded} keepClosedContent>
-        <ContentFlow
-          as="div"
-          variant="preserve-breaks"
-          className="dsh-timeline__reasoning-preview-content"
-          data-quote-source={expanded && !props.streaming && props.quoteSource ? '' : undefined}
-          aria-hidden={!expanded}
-        >
-          {focused ? (
-            expanded ? (
-              <MarkdownContent markdown={content} streaming={props.streaming} onOpenLink={props.onOpenLink} />
-            ) : null
-          ) : showPreview ? (
-            expanded ? (
-              content
-            ) : (
-              preview
-            )
-          ) : null}
-        </ContentFlow>
+        {focused && expanded ? (
+          <ExpandedReasoning {...props} markdown={content} />
+        ) : (
+          <ContentFlow
+            as="div"
+            variant="preserve-breaks"
+            className="dsh-timeline__reasoning-preview-content"
+            data-quote-source={expanded && !props.streaming && props.quoteSource ? '' : undefined}
+            aria-hidden={!expanded}
+          >
+            {!focused && showPreview ? (expanded ? content : preview) : null}
+          </ContentFlow>
+        )}
       </AnimatedDisclosure>
     </section>
   )
 })
+
+// The bounded reasoning pane can grow internally without resizing the outer work log.
+function ExpandedReasoning(props: ReasoningDisclosureProps): ReactElement {
+  const { scrollRef, contentRef } = useScrollFollow({
+    sessionId: props.id,
+    contentKey: typeof ResizeObserver === 'undefined' ? props.markdown : props.id,
+    itemCount: 1,
+    autoFollow: props.streaming,
+    viewportOpen: props.streaming,
+    smoothTailGrowth: true,
+    bottomThreshold: 1,
+  })
+  return (
+    <ContentFlow
+      ref={scrollRef}
+      as="div"
+      variant="preserve-breaks"
+      className="dsh-timeline__reasoning-preview-content"
+      data-quote-source={!props.streaming && props.quoteSource ? '' : undefined}
+      aria-hidden={false}
+    >
+      <div ref={contentRef} className="dsh-reasoning-body">
+        <MarkdownContent
+          markdown={props.markdown}
+          streaming={props.streaming}
+          onOpenLink={props.onOpenLink}
+        />
+      </div>
+    </ContentFlow>
+  )
+}

@@ -359,10 +359,16 @@ describe('focused conversation interactions', () => {
     expect(screen.getByText('Context compaction')).toBeDefined()
   })
 
-  it.each([false, true])(
-    'follows streaming reasoning after the reader returns to the bottom (ResizeObserver: %s)',
-    async (observesSize) => {
-      localStorage.setItem('dsh-webview-reasoning', 'folded')
+  it.each([
+    [false, 'folded'],
+    [true, 'folded'],
+    [false, 'detailed'],
+    [true, 'detailed'],
+  ] as const)(
+    'follows streaming reasoning after the reader returns to the bottom (ResizeObserver: %s, level: %s)',
+    async (observesSize, level) => {
+      const detailed = level === 'detailed'
+      localStorage.setItem('dsh-webview-reasoning', level)
       vi.stubGlobal('matchMedia', () => ({ matches: true }))
       let height = 500
       let resizeContent: (() => void) | undefined
@@ -372,7 +378,11 @@ describe('focused conversation interactions', () => {
           class {
             constructor(private readonly onResize: ResizeObserverCallback) {}
             observe(target: Element): void {
-              if (target.classList.contains('dsh-focused-turn__process-content'))
+              if (
+                target.classList.contains(
+                  detailed ? 'dsh-reasoning-body' : 'dsh-focused-turn__process-content',
+                )
+              )
                 resizeContent = () => {
                   this.onResize(
                     [{ target, contentRect: new DOMRect(0, 0, 400, height) } as ResizeObserverEntry],
@@ -408,8 +418,11 @@ describe('focused conversation interactions', () => {
         </ConversationLayoutProvider>
       )
       const view = render(content('Thinking'))
-      fireEvent.click(view.container.querySelector<HTMLButtonElement>('.dsh-focused-turn__summary')!)
-      const process = view.container.querySelector<HTMLDivElement>('.dsh-focused-turn__process')!
+      if (!detailed)
+        fireEvent.click(view.container.querySelector<HTMLButtonElement>('.dsh-focused-turn__summary')!)
+      const process = view.container.querySelector<HTMLDivElement>(
+        detailed ? '.dsh-timeline__reasoning-preview-content' : '.dsh-focused-turn__process',
+      )!
       let top = 300
       Object.defineProperties(process, {
         clientHeight: { value: 200 },
