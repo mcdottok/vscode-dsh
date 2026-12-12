@@ -63,17 +63,22 @@ export function sortSessions(
   sorting: SessionSorting,
   manualOrder?: readonly string[],
   activeSessionId?: string,
+  pinned?: ReadonlyMap<string, number>,
 ): readonly SessionSummary[] {
+  const rank = (item: SessionSummary): number => pinned?.get(item.id) ?? Number.MAX_SAFE_INTEGER
   if (sorting === 'manual') {
     const position = new Map((manualOrder ?? []).map((id, index) => [id, index]))
     const sorted = [...sessions].sort(
       (left, right) =>
+        rank(left) - rank(right) ||
         (position.get(left.id) ?? Number.MAX_SAFE_INTEGER) -
-        (position.get(right.id) ?? Number.MAX_SAFE_INTEGER),
+          (position.get(right.id) ?? Number.MAX_SAFE_INTEGER),
     )
     return pinCurrentBlank(sorted, activeSessionId)
   }
-  return [...sessions].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+  return [...sessions].sort(
+    (left, right) => rank(left) - rank(right) || right.updatedAt.localeCompare(left.updatedAt),
+  )
 }
 
 /**
@@ -146,6 +151,7 @@ export function workspaceDisplayName(name: string, t: Translate): string {
 }
 
 export interface SessionListProjectionInput {
+  readonly pinned?: ReadonlyMap<string, number> | undefined
   readonly sessions: readonly SessionSummary[]
   readonly archivedSessions: readonly SessionSummary[]
   readonly visibleWorkspaces: readonly WorkspaceSummary[]
@@ -198,7 +204,7 @@ export function filterWorkspaceSessions(
       : sessions.filter((session) =>
           displaySessionTitle(session.title, input.t).toLowerCase().includes(input.query),
         )
-  return sortSessions(filtered, input.sorting, workspace.sessionIds, input.activeSessionId)
+  return sortSessions(filtered, input.sorting, workspace.sessionIds, input.activeSessionId, input.pinned)
 }
 
 export function projectSessionLists(input: SessionListProjectionInput): SessionListProjection {
@@ -305,5 +311,5 @@ export function ungroupedSessions(
       )
       .map((s) => [s.id, s]),
   )
-  return sortSessions([...unique.values()], input.sorting, undefined, input.activeSessionId)
+  return sortSessions([...unique.values()], input.sorting, undefined, input.activeSessionId, input.pinned)
 }

@@ -14,6 +14,7 @@ export function parseWorkspaceEvents(
     if (hasWorkspaceId && workspaceId === undefined) return { type: 'unknown', name, payload }
     return {
       type: 'workspace.changed',
+      ...(nonEmptyString(value.movedSessionId) ? { movedSessionId: value.movedSessionId } : {}),
       ...(workspaceId === undefined ? {} : { workspaceId }),
     }
   }

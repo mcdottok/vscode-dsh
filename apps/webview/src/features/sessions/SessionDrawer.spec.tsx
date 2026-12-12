@@ -81,6 +81,16 @@ function renderDrawer(
   )
 }
 
+function moreButton(title = 'Fix login bug'): HTMLElement {
+  return screen.getByRole('button', { name: 'More actions for ' + title })
+}
+
+function openActions(title = 'Fix login bug'): HTMLElement {
+  const trigger = moreButton(title)
+  fireEvent.click(trigger)
+  return trigger
+}
+
 describe('DSH workspace navigation posture', () => {
   afterEach(() => {
     cleanup()
@@ -260,7 +270,7 @@ describe('session dragging respects cancellation and explicit opening', () => {
     renderDrawer({ onOpenInEditor }, 'focused')
 
     // Recency order disables reordering, while opening by native drop stays available.
-    const row = screen.getByRole('button', { name: 'Open Fix login bug in the editor area' }).closest('li')
+    const row = moreButton().closest('li')
     if (row === null) throw new Error('the session row is missing')
     expect(row.getAttribute('draggable')).toBe('true')
 
@@ -273,9 +283,7 @@ describe('session dragging respects cancellation and explicit opening', () => {
     fireEvent.dragEnd(row, { dataTransfer })
 
     expect(onOpenInEditor).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Open Fix login bug in the editor area' }))
-    expect(onOpenInEditor).toHaveBeenCalledOnce()
-    expect(onOpenInEditor).toHaveBeenCalledWith('s1')
+    expect(screen.queryByTitle('Open in Editor Area')).toBeNull()
   })
 
   it('still reorders without opening a tab when the list is in manual order', () => {
@@ -313,24 +321,84 @@ describe('session dragging respects cancellation and explicit opening', () => {
   })
 })
 
-describe('opening a session in the editor area', () => {
+describe('session action menus', () => {
   afterEach(cleanup)
 
-  it('offers the action on every row and reports the picked session', () => {
-    vi.stubGlobal('matchMedia', () => ({
-      matches: true,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    }))
-    const onOpenInEditor = vi.fn()
-    renderDrawer({ onOpenInEditor }, 'focused')
+  it('opens the same session menu by right click and restores focus on Escape', () => {
+    const onOpen = vi.fn()
+    renderDrawer({ onOpen, canDeleteSessions: true, onOpenInEditor: vi.fn() }, 'focused')
+    const trigger = moreButton()
+    expect(trigger.parentElement?.querySelectorAll('button')).toHaveLength(2)
+    expect(fireEvent.contextMenu(screen.getByText('Fix login bug'), { clientX: 120, clientY: 150 })).toBe(
+      false,
+    )
+    const items = screen.getAllByRole('menuitem')
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Rename session',
+      'Copy Session ID',
+      'Archive session',
+      'Permanently delete sessionArchive Manager',
+    ])
+    expect(document.activeElement).toBe(items[0])
+    fireEvent.keyDown(items[0]!, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(items[1])
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+    expect(onOpen).not.toHaveBeenCalled()
+  })
 
-    const action = screen.getByRole('button', { name: 'Open Fix login bug in the editor area' })
-    expect(action.getAttribute('title')).toBe('Open in Editor Area')
-
-    fireEvent.click(action)
-
-    expect(onOpenInEditor).toHaveBeenCalledExactlyOnceWith('s1')
+  it('offers plugin actions, pins in registry order, and targets the selected session', async () => {
+    const onFork = vi.fn().mockResolvedValue(undefined)
+    const browseWorkspaces = vi.fn().mockImplementation((action: string) =>
+      Promise.resolve(
+        action === 'relocateSession'
+          ? { changed: true }
+          : action === 'sessionActions'
+            ? {
+                pinned: ['s1'],
+                favorites: ['s1'],
+                targets: [
+                  { id: 'w1', name: 'Alpha' },
+                  { id: 'w2', name: 'Beta' },
+                ],
+              }
+            : { items: [] },
+      ),
+    )
+    renderDrawer({ onFork, browseWorkspaces, canDeleteSessions: true, onOpenInEditor: vi.fn() }, 'focused')
+    await screen.findByTitle('Favorite')
+    expect(
+      screen.getByText('Fix login bug').compareDocumentPosition(screen.getByText('Write docs')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    openActions()
+    expect(screen.queryByTitle('Open in Editor Area')).toBeNull()
+    expect(screen.getByText('Remove from favorites')).toBeDefined()
+    expect(screen.getByText('Unpin conversation')).toBeDefined()
+    fireEvent.click(screen.getByText('Remove from favorites'))
+    expect(browseWorkspaces).toHaveBeenCalledWith('unfavoriteSession', undefined, 's1')
+    await waitFor(() => expect(moreButton().hasAttribute('disabled')).toBe(false))
+    openActions()
+    fireEvent.click(screen.getByText('Unpin conversation'))
+    expect(browseWorkspaces).toHaveBeenCalledWith('unpinSession', undefined, 's1')
+    await waitFor(() => expect(moreButton().hasAttribute('disabled')).toBe(false))
+    const listsBefore = browseWorkspaces.mock.calls.filter(([action]) => action === 'list').length
+    openActions()
+    fireEvent.mouseEnter(screen.getByText('Move to workspace'))
+    const targets = screen.getByRole('menu', { name: 'Move to workspace' })
+    expect(within(targets).queryByText('Alpha')).toBeNull()
+    fireEvent.click(within(targets).getByRole('menuitem', { name: 'Beta' }))
+    expect(browseWorkspaces).toHaveBeenCalledWith('relocateSession', 'w2', 's1')
+    await waitFor(() => expect(moreButton().hasAttribute('disabled')).toBe(false))
+    await waitFor(() =>
+      expect(browseWorkspaces.mock.calls.filter(([action]) => action === 'list')).toHaveLength(
+        listsBefore + 1,
+      ),
+    )
+    openActions()
+    fireEvent.click(screen.getByText('Fork conversation'))
+    await waitFor(() => expect(onFork).toHaveBeenCalledWith('s1'))
   })
 
   it('shows no such action when the surface cannot host an editor tab', () => {
@@ -341,6 +409,7 @@ describe('opening a session in the editor area', () => {
     }))
     renderDrawer({}, 'focused')
 
+    openActions()
     expect(screen.queryByTitle('Open in Editor Area')).toBeNull()
   })
 })
@@ -792,7 +861,8 @@ describe('SessionDrawer', () => {
     const onRename = vi.fn().mockResolvedValue(undefined)
     renderDrawer({ onRename })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Rename session Fix login bug' }))
+    openActions('Fix login bug')
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename session Fix login bug' }))
     const input = screen.getByLabelText('Session name')
     fireEvent.change(input, { target: { value: 'Write docs' } })
 
@@ -814,7 +884,8 @@ describe('SessionDrawer', () => {
     })
     await waitFor(() => expect(screen.getByText('Other workspace note')).toBeDefined())
 
-    fireEvent.click(screen.getByRole('button', { name: 'Rename session Other workspace note' }))
+    openActions('Other workspace note')
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename session Other workspace note' }))
     const input = screen.getByLabelText('Session name')
 
     // "Write docs" only exists in Alpha; Beta has no such title.
@@ -901,9 +972,8 @@ describe('SessionDrawer', () => {
     const onRename = vi.fn().mockResolvedValue(undefined)
     renderDrawer({ open: true, onOpenChange, onRename })
 
-    const trigger = screen.getAllByTitle('Rename session')[0]!
-    trigger.focus()
-    fireEvent.click(trigger)
+    const trigger = openActions()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename session Fix login bug' }))
     expect(screen.getByRole('dialog', { name: 'Rename session' })).toBeDefined()
 
     fireEvent.keyDown(document, { key: 'Escape' })
@@ -919,7 +989,8 @@ describe('SessionDrawer', () => {
     const onOpenChange = vi.fn()
     renderDrawer({ open: true, onOpenChange })
 
-    fireEvent.click(screen.getAllByTitle('Rename session')[0]!)
+    openActions()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename session Fix login bug' }))
     fireEvent.pointerDown(screen.getByLabelText('Session name'))
 
     expect(onOpenChange).not.toHaveBeenCalled()
@@ -1004,9 +1075,8 @@ describe('SessionDrawer', () => {
   it('cycles Tab in both directions inside the top rename dialog above the switcher', () => {
     renderDrawer({ open: true })
 
-    const trigger = screen.getAllByTitle('Rename session')[0]!
-    trigger.focus()
-    fireEvent.click(trigger)
+    const trigger = openActions()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename session Fix login bug' }))
     const dialog = screen.getByRole('dialog', { name: 'Rename session' })
     const input = within(dialog).getByLabelText('Session name')
     const cancel = within(dialog).getByRole('button', { name: 'Cancel' })
@@ -1031,9 +1101,8 @@ describe('SessionDrawer', () => {
   it('returns focus to the renamed row after the rename dialog closes', () => {
     renderDrawer()
 
-    const trigger = screen.getAllByTitle('Rename session')[0]!
-    trigger.focus()
-    fireEvent.click(trigger)
+    const trigger = openActions()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename session Fix login bug' }))
     const input = screen.getByLabelText('Session name')
     expect(document.activeElement).toBe(input)
 
@@ -1113,8 +1182,9 @@ it.each([false, true])('offers permanent deletion in each filter when available:
   })
   const action = 'Permanently delete session Archived chat'
   const normalAction = 'Permanently delete session Fix login bug'
-  expect(screen.queryByRole('button', { name: action })).toBeNull()
-  const normalButton = screen.queryByRole('button', { name: normalAction })
+  expect(screen.queryByRole('button', { name: 'More actions for Archived chat' })).toBeNull()
+  openActions()
+  const normalButton = screen.queryByRole('menuitem', { name: normalAction })
   expect(normalButton !== null).toBe(available)
   if (normalButton !== null) {
     fireEvent.click(normalButton)
@@ -1124,15 +1194,20 @@ it.each([false, true])('offers permanent deletion in each filter when available:
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(onDelete).toHaveBeenCalledExactlyOnceWith('s1')
     onDelete.mockClear()
-  }
+  } else fireEvent.keyDown(document, { key: 'Escape' })
   chooseArchiveFilter('all')
   expect(await screen.findByText('Archived chat')).toBeDefined()
-  expect(screen.queryByRole('button', { name: action }) !== null).toBe(available)
-  expect(screen.queryByRole('button', { name: normalAction }) !== null).toBe(available)
+  openActions('Archived chat')
+  expect(screen.queryByRole('menuitem', { name: action }) !== null).toBe(available)
+  fireEvent.keyDown(document, { key: 'Escape' })
+  openActions()
+  expect(screen.queryByRole('menuitem', { name: normalAction }) !== null).toBe(available)
+  fireEvent.keyDown(document, { key: 'Escape' })
   chooseArchiveFilter('archived')
   expect(await screen.findByText('Archived chat')).toBeDefined()
-  expect(screen.queryByRole('button', { name: normalAction })).toBeNull()
-  const button = screen.queryByRole('button', { name: action })
+  expect(screen.queryByRole('button', { name: 'More actions for Fix login bug' })).toBeNull()
+  openActions('Archived chat')
+  const button = screen.queryByRole('menuitem', { name: action })
   if (!available) {
     expect(button).toBeNull()
     return
@@ -1221,8 +1296,10 @@ describe('archived rows in the current workspace browser', () => {
       expect(within(row).getByText('Archived', { exact: true })).toBeDefined()
       expect(row.draggable).toBe(false)
       expect(screen.queryByRole('button', { name: 'Archive session Archived chat' })).toBeNull()
-      expect(screen.queryByRole('button', { name: 'Rename session Archived chat' })).toBeNull()
-      expect(screen.queryByRole('button', { name: 'Open Archived chat in the editor area' })).toBeNull()
+      openActions('Archived chat')
+      expect(screen.queryByRole('menuitem', { name: 'Rename session Archived chat' })).toBeNull()
+      expect(screen.queryByRole('menuitem', { name: 'Open Archived chat in the editor area' })).toBeNull()
+      fireEvent.keyDown(document, { key: 'Escape' })
       fireEvent.click(within(row).getByTitle('Unarchive to continue this conversation.'))
       expect(onOpen).not.toHaveBeenCalled()
       expect(onOpenInEditor).not.toHaveBeenCalled()

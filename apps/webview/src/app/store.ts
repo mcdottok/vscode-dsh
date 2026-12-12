@@ -371,7 +371,9 @@ export function createAppStore(client = new ProtocolClient(getVsCodeApi())): App
         target === state.activeSessionId ? state.activeSubagent?.entry.parentSessionId : undefined,
       ].filter((id): id is string => id !== undefined),
     )
-    if (event.type === 'session.removed' && selectedIds.has(event.sessionId))
+    if (event.type === 'workspace.changed' && event.movedSessionId && selectedIds.has(event.movedSessionId))
+      markSessionUnavailable('moved', event.movedSessionId)
+    else if (event.type === 'session.removed' && selectedIds.has(event.sessionId))
       markSessionUnavailable('removed')
     else if (event.type === 'archived.sessions.changed' && event.sessionIds.some((id) => selectedIds.has(id)))
       markSessionUnavailable('archived')
@@ -1101,6 +1103,10 @@ export function createAppStore(client = new ProtocolClient(getVsCodeApi())): App
         },
         signal,
       )
+      if (action === 'relocateSession' && sessionId && object(result)?.changed === true) {
+        if (state.activeSessionId === sessionId) markSessionUnavailable('moved', sessionId)
+        await refresh()
+      }
       if ((action === 'pin' || action === 'unpin') && object(result)?.changed === true) await refresh()
       return result
     },

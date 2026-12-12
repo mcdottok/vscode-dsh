@@ -1189,14 +1189,15 @@ describe('App connected rendering', () => {
     fireEvent.click(screen.getByRole('button', { name: /Archived conversation filter/u }))
     fireEvent.click(screen.getByRole('option', { name: 'Archived only' }))
     const action = 'Permanently delete session Archived chat'
-    expect(await screen.findByRole('button', { name: action })).toBeDefined()
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions for Archived chat' }))
+    expect(await screen.findByRole('menuitem', { name: action })).toBeDefined()
 
     act(() => {
       state = { ...state, pluginInventoryRevision: state.pluginInventoryRevision + 1 }
       for (const listener of listeners) listener()
     })
     await waitFor(() => expect(readSessionDeletionCapability).toHaveBeenCalledTimes(2))
-    expect(screen.queryByRole('button', { name: action })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: action })).toBeNull()
     expect(screen.getByRole('button', { name: 'Unarchive session Archived chat' })).toBeDefined()
   })
 

@@ -1,3 +1,5 @@
+import { object } from '../../app/store/unknown-record.js'
+import { useSessionOrganizer, type SessionAction } from './useSessionOrganizer.js'
 import { WorkspaceBrowserGroups } from './WorkspaceBrowserGroups.js'
 import type { AppStore } from '../../app/store.js'
 import {
@@ -62,6 +64,8 @@ export interface SessionDrawerProps {
   readonly onOpenChange?: (open: boolean) => void
   readonly showTrigger?: boolean
   readonly fallbackFocusRef?: RefObject<HTMLButtonElement | null>
+  readonly onFork?: (sessionId: string) => Promise<void>
+  readonly organizerKey?: string | undefined
   readonly onOpen: (sessionId: string) => void
   /** Open one conversation as an editor-area chat tab instead of switching here. */
   readonly onOpenInEditor?: (sessionId: string) => void
@@ -169,6 +173,26 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
     if (docked) setDockState((current) => ({ ...current, open: resolved }))
     if (!isControlled) setInternalOpen(resolved)
     props.onOpenChange?.(resolved)
+  }
+  const [moveRevision, setMoveRevision] = useState(0)
+  const [revision, setRevision] = useState(0)
+  const organizer = useSessionOrganizer(open, props.browseWorkspaces, props.organizerKey, revision)
+  const runAction = (sessionId: string, action: SessionAction, target?: string): void => {
+    if (mutationBusy) return
+    const operation =
+      action === 'fork' ? props.onFork?.(sessionId) : props.browseWorkspaces?.(action, target, sessionId)
+    if (!operation) return
+    setMutationBusy(true)
+    setMoveError(undefined)
+    void operation
+      .then((result) => {
+        // Discard cached previews and in-flight reads from before the move.
+        if (action === 'relocateSession' && object(result)?.changed === true) setMoveRevision((n) => n + 1)
+        if (action === 'fork' && !docked) setOpen(false)
+        setRevision((n) => n + 1)
+      })
+      .catch(() => setMoveError(t('sessions.organizerError')))
+      .finally(() => setMutationBusy(false))
   }
   const activeSession = props.sessions.find((session) => session.id === props.activeSessionId)
   const activeWorkspace =
@@ -313,6 +337,7 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
 
   const listProjectionInput: SessionListProjectionInput = {
     sessions: props.sessions,
+    pinned: organizer?.pins,
     archivedSessions: props.archivedSessions,
     visibleWorkspaces,
     activeSessionId: props.activeSessionId,
@@ -482,6 +507,22 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
     <SessionRow
       key={session.id}
       session={session}
+      {...(archivedSessionIds.has(session.id) || session.blank
+        ? {}
+        : {
+            actions: {
+              ...(organizer?.pins ? { pinned: organizer.pins.has(session.id) } : {}),
+              ...(props.canDeleteSessions && organizer?.favorites
+                ? { favorite: organizer.favorites.has(session.id) }
+                : {}),
+              targets:
+                props.canDeleteSessions && session.status !== 'running' && session.status !== 'awaiting-input'
+                  ? (organizer?.targets.filter((item) => item.id !== session.workspaceId) ?? [])
+                  : [],
+              canFork: props.onFork !== undefined,
+              run: (action: SessionAction, target?: string) => runAction(session.id, action, target),
+            },
+          })}
       unreadCompleted={props.unreadCompletedSessionIds?.has(session.id) === true}
       active={!archivedSessionIds.has(session.id) && session.id === props.activeSessionId}
       archived={archivedSessionIds.has(session.id)}
@@ -780,6 +821,7 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
             {props.browseWorkspaces ? (
               <>
                 <WorkspaceBrowserGroups
+                  key={moveRevision}
                   open={open}
                   request={props.browseWorkspaces}
                   workspaces={props.workspaces}

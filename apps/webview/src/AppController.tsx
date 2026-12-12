@@ -805,6 +805,8 @@ const useAppControllerImpl = () => {
         onOpenChange={sessionOnOpenChange}
         onOpen={sessionOnOpen}
         onOpenInEditor={sessionOnOpenInEditor}
+        onFork={store.forkSession}
+        organizerKey={deletionCheckKey}
         onCreate={sessionOnCreate}
         onArchive={sessionOnArchive}
         archivedSessions={state.archivedSessions}
@@ -824,6 +826,8 @@ const useAppControllerImpl = () => {
     ),
     [
       store.workspaceBrowser,
+      store.forkSession,
+      deletionCheckKey,
       sessionOnArchive,
       sessionOnAddWorkspace,
       sessionOnCreate,

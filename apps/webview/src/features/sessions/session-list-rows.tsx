@@ -1,5 +1,7 @@
+import type { RowActions } from './useSessionOrganizer.js'
 import type { PermissionRequest, SessionSummary, UserQuestion, WorkspaceSummary } from '@dsh-vscode/domain'
-import type { ReactElement } from 'react'
+import { useRef, useState, type ReactElement } from 'react'
+import { SessionActionsMenu, type MenuPoint } from './SessionActionsMenu.js'
 import {
   SESSION_EDITOR_DRAG_MIME,
   SESSION_RESOURCE_DRAG_MIME,
@@ -21,6 +23,7 @@ import {
 import { displaySessionTitle } from './session-title.js'
 
 export interface SessionRowProps {
+  readonly actions?: RowActions
   readonly session: SessionSummary
   readonly unreadCompleted: boolean
   readonly active: boolean
@@ -46,6 +49,7 @@ export interface SessionRowProps {
 }
 
 export function SessionRow({
+  actions,
   session,
   unreadCompleted,
   active,
@@ -67,6 +71,9 @@ export function SessionRow({
   onMove,
 }: SessionRowProps): ReactElement {
   const { locale, t } = useI18n()
+  const moreRef = useRef<HTMLButtonElement>(null)
+  const [menu, setMenu] = useState<MenuPoint | 'button' | null>(null)
+  const menuOpen = menu !== null && !disabled
   const title = displaySessionTitle(session.title, t)
   const activity = formatSessionActivity(session.updatedAt, locale)
   const activityLabel = activity === undefined ? undefined : t('sessions.lastActivity', { time: activity })
@@ -113,6 +120,11 @@ export function SessionRow({
       data-archived={archived}
       draggable={!disabled && (canReorder || canOpenInEditor)}
       title={dragHint}
+      onContextMenu={(event) => {
+        if (disabled || event.defaultPrevented) return
+        event.preventDefault()
+        setMenu(event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : 'button')
+      }}
       onDragStart={(event) => {
         if ((!canReorder && !canOpenInEditor) || disabled) {
           event.preventDefault()
@@ -183,6 +195,16 @@ export function SessionRow({
             {archived ? (
               <small className="dsh-session-item__archive-badge">{t('sessions.archived')}</small>
             ) : null}
+            {actions?.favorite && (
+              <span className="dsh-session-mark" title={t('sessions.favorite')}>
+                <Icon name="star" />
+              </span>
+            )}
+            {actions?.pinned && (
+              <span className="dsh-session-mark" title={t('sessions.pinSession')}>
+                <Icon name="pin" />
+              </span>
+            )}
             <strong title="">{title}</strong>
             {activity === undefined ? null : (
               <time
@@ -221,30 +243,6 @@ export function SessionRow({
         )}
       </button>
       <div className="dsh-session-item__actions">
-        {archived || onOpenInEditor === undefined ? null : (
-          <button
-            className="dsh-icon-button dsh-session-item__open-in-editor"
-            type="button"
-            aria-label={t('sessions.openInEditor', { title })}
-            title={t('sessions.openInEditorTitle')}
-            disabled={disabled}
-            onClick={() => onOpenInEditor(session)}
-          >
-            <Icon name="open-in-editor" />
-          </button>
-        )}
-        {archived ? null : (
-          <button
-            className="dsh-icon-button dsh-session-item__rename"
-            type="button"
-            aria-label={t('sessions.rename', { title })}
-            title={t('sessions.renameTitle')}
-            disabled={disabled}
-            onClick={(event) => onRename(session, event.currentTarget)}
-          >
-            <Icon name="edit" />
-          </button>
-        )}
         {session.blank && !archived ? null : (
           <button
             className="dsh-icon-button dsh-session-item__remove"
@@ -263,19 +261,43 @@ export function SessionRow({
             <Icon name={archived ? 'archive-restore' : 'archive'} />
           </button>
         )}
-        {onDelete !== undefined ? (
-          <button
-            className="dsh-icon-button dsh-session-item__remove"
-            type="button"
-            aria-label={t('sessions.delete', { title })}
-            title={t('sessions.deleteTitle')}
-            disabled={disabled}
-            onClick={(event) => onDelete(session, event.currentTarget)}
-          >
-            <Icon name="trash" />
-          </button>
-        ) : null}
+        <button
+          ref={moreRef}
+          className="dsh-icon-button"
+          type="button"
+          aria-label={t('sessions.more', { title })}
+          title={t('app.moreActions')}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          disabled={disabled}
+          onClick={() => setMenu(menuOpen ? null : 'button')}
+        >
+          <Icon name="more" />
+        </button>
       </div>
+      {menuOpen && (
+        <SessionActionsMenu
+          trigger={moreRef}
+          anchor={menu}
+          sessionId={session.id}
+          title={title}
+          onClose={() => setMenu(null)}
+          onRename={archived ? undefined : (trigger) => onRename(session, trigger)}
+          actions={actions}
+          archiveLabel={archived ? t('sessions.restoreTitle') : t('sessions.archiveTitle')}
+          onArchive={
+            archived
+              ? canRestore
+                ? () => onRestore(session)
+                : undefined
+              : session.blank
+                ? undefined
+                : () => onArchive(session)
+          }
+          archived={archived}
+          onDelete={onDelete && ((trigger) => onDelete(session, trigger))}
+        />
+      )}
     </li>
   )
 }

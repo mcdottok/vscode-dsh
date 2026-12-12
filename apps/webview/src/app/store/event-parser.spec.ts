@@ -166,6 +166,11 @@ describe('domainEvent', () => {
     { name: 'workspace.changed', payload: {}, expect: { type: 'workspace.changed' } },
     {
       name: 'workspace.changed',
+      payload: { movedSessionId: 's1' },
+      expect: { type: 'workspace.changed', movedSessionId: 's1' },
+    },
+    {
+      name: 'workspace.changed',
       payload: { workspaceId: 'w1' },
       expect: { type: 'workspace.changed', workspaceId: 'w1' },
     },

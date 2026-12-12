@@ -100,7 +100,7 @@ export type SessionStartupState =
   | { readonly kind: 'error' }
   | {
       readonly kind: 'unavailable'
-      readonly reason: 'removed' | 'archived' | 'workspace-removed' | 'workspace-unpinned'
+      readonly reason: 'removed' | 'archived' | 'workspace-removed' | 'workspace-unpinned' | 'moved'
     }
 
 /** Safe, host-resolved candidates for the official DSH `@` reference menu. */
@@ -341,7 +341,7 @@ export interface AppActions {
   removeWorkspace(workspaceId: string): Promise<void>
   moveWorkspace(workspaceId: string, beforeWorkspaceId?: string): Promise<void>
   moveSession(workspaceId: string, sessionId: string, beforeSessionId?: string): Promise<void>
-  forkSession(sessionId: string, atSeq?: number): Promise<void>
+  forkSession(this: void, sessionId: string, atSeq?: number): Promise<void>
   createSession(workspaceId?: string, presetId?: string): Promise<void>
   selectDraftTarget(id: string): void
   registerDraftFolder(): Promise<void>

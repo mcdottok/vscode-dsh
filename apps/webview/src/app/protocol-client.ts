@@ -169,7 +169,10 @@ export class ProtocolClient {
     if (this.pending.has(parsed.requestId))
       return Promise.reject(new Error(translate('app.error.duplicateRequest')))
     return new Promise<T>((resolve, reject) => {
-      const timeoutMs = timeoutMsFor(this.timeoutMs, parsed.type)
+      const timeoutMs =
+        parsed.type === 'workspace.browser' && parsed.payload.action === 'relocateSession'
+          ? Math.max(this.timeoutMs, NATIVE_DIALOG_TIMEOUT_MS)
+          : timeoutMsFor(this.timeoutMs, parsed.type)
       const timer = window.setTimeout(() => {
         if (this.pending.get(parsed.requestId)?.timer !== timer) return
         this.pending.delete(parsed.requestId)

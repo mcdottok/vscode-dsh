@@ -1,3 +1,4 @@
+import { organizeSession } from './session-organizer.js'
 import { registerFolder } from './session-targets.js'
 import * as vscode from 'vscode'
 import { stat } from 'node:fs/promises'
@@ -24,6 +25,17 @@ export async function workspaceBrowser(
   request: BrowserRequest,
   signal: AbortSignal,
 ): Promise<unknown> {
+  if (
+    [
+      'sessionActions',
+      'pinSession',
+      'unpinSession',
+      'favoriteSession',
+      'unfavoriteSession',
+      'relocateSession',
+    ].includes(request.action)
+  )
+    return organizeSession(deps, request, signal)
   if (request.action === 'choose') {
     await vscode.commands.executeCommand('workbench.action.files.openFolder')
     return {}
