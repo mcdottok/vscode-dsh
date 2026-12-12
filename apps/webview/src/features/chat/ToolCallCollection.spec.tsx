@@ -224,6 +224,23 @@ describe('ToolCallCollection', () => {
     expect(panel?.querySelectorAll('.dsh-tool-card__icon [data-tool-icon="page"]')).toHaveLength(2)
   })
 
+  it.each(['run_code', 'cua_run_code'])('summarizes completed %s calls until expanded', (name) => {
+    const root = toolNode(name)
+    const { container } = render(
+      <ToolCallCollection
+        tools={[root, toolNode('read', name), toolNode('grep', name)]}
+        expanded={new Set()}
+        onExpandedChange={() => undefined}
+        translate={translate}
+      />,
+    )
+    const summary = screen.getByRole('button', { name: /Nested tool calls/ })
+    expect(summary.textContent).toContain('2')
+    expect(container.querySelector('[data-subcalls]')).toBeNull()
+    fireEvent.click(summary)
+    expect(container.querySelectorAll('[data-subcalls] [data-tool-call-id]').length).toBe(2)
+  })
+
   it('renders recursively nested child calls with their independent lifecycle status', () => {
     const onExpandedChange = (): void => undefined
     const { container } = render(

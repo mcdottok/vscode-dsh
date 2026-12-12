@@ -146,6 +146,7 @@ const TOOL_LABELS: Readonly<Record<string, readonly [key: string, english: strin
   write: ['toolrow.title.write', 'Write'],
   edit: ['toolrow.title.edit', 'Edit'],
   run_code: ['toolrow.title.code', 'Code'],
+  cua_run_code: ['toolrow.title.code', 'Code'],
   todo_write: ['toolrow.title.todo', 'To-do'],
   skill: ['toolrow.title.skill', 'Skill'],
   grep: ['toolrow.title.search', 'Search'],

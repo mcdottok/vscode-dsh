@@ -49,6 +49,7 @@ export function classifyTool(toolName: string): ToolRowVariant {
       return 'write'
     case 'edit':
       return 'edit'
+    case 'cua_run_code':
     case 'run_code':
       return 'code'
     case 'todo_write':

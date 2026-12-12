@@ -200,6 +200,18 @@ const ToolCardView = memo(function ToolCardView(props: ToolCardViewProps): React
   const { expanded: expandedKeys, tree, onExpandedChange } = props
   const node = tree.node
   const expanded = expandedKeys.has(node.id)
+  const program =
+    tree.children.length > 0 && (node.tool.name === 'run_code' || node.tool.name === 'cua_run_code')
+  const [showChildren, setShowChildren] = useState(false)
+  const childTools = program ? tree.children.map((child) => child.node.tool) : []
+  const collapsible = program && !treeHasFailure(tree) && canCollapseProgram(tree, expandedKeys)
+  const childrenVisible = !collapsible || showChildren
+  const childSummary =
+    childTools.length === 0
+      ? ''
+      : [...new Set(childTools.map((tool) => toolNameLabel(tool.name, props.translate) ?? tool.name))]
+          .slice(0, 3)
+          .join(' · ')
   const onToggle = useCallback((): void => {
     const next = new Set(expandedKeys)
     if (next.has(node.id)) next.delete(node.id)
@@ -245,7 +257,24 @@ const ToolCardView = memo(function ToolCardView(props: ToolCardViewProps): React
           />
         </AnimatedDisclosure>
       ) : null}
-      {tree.children.length === 0 ? null : (
+      {collapsible ? (
+        <button
+          className="dsh-timeline__tool-group-summary"
+          type="button"
+          aria-expanded={showChildren}
+          onClick={(event) => {
+            preserveDisclosurePosition(event.currentTarget)
+            setShowChildren(!showChildren)
+          }}
+        >
+          <span className="dsh-timeline__tool-group-count">{childTools.length}</span>
+          <ContentFlow as="span" variant="truncate" className="dsh-timeline__tool-group-latest">
+            {props.translate('timeline.toolSubcalls')} · {childSummary}
+          </ContentFlow>
+          <DisclosureChevron expanded={showChildren} />
+        </button>
+      ) : null}
+      {tree.children.length === 0 || !childrenVisible ? null : (
         <div
           className="dsh-timeline__tool-subcalls"
           data-subcalls="true"
@@ -316,6 +345,14 @@ function toolCardViewEqual(previous: ToolCardViewProps, next: ToolCardViewProps)
     previous.onLoadImage === next.onLoadImage &&
     previous.translate === next.translate &&
     expandedTreeEqual(previous.tree, previous.expanded, next.expanded)
+  )
+}
+
+function canCollapseProgram(tree: ToolCallTreeNode, expanded: ReadonlySet<string>): boolean {
+  return (
+    tree.node.tool.status === 'completed' &&
+    !expanded.has(tree.node.id) &&
+    tree.children.every((child) => canCollapseProgram(child, expanded))
   )
 }
 
