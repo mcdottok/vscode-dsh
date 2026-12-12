@@ -325,7 +325,6 @@ export function WorkspaceBrowserGroups(props: {
                       </span>
                     </span>
                   </button>
-                  {props.renderActions?.(workspace, true)}
                   <button
                     className="dsh-icon-button dsh-workspace-browser__action"
                     type="button"
@@ -335,6 +334,7 @@ export function WorkspaceBrowserGroups(props: {
                   >
                     <Icon name="new-chat" />
                   </button>
+                  {props.renderActions?.(workspace, true)}
                   <button
                     className="dsh-icon-button dsh-workspace-browser__action dsh-workspace-browser__pin"
                     type="button"
