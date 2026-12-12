@@ -775,6 +775,11 @@ button.dsh-timeline__turn-terminal-title:focus-visible {
   cursor: pointer;
 }
 
+.dsh-timeline__tool-call > .dsh-timeline__tool-group-summary {
+  grid-template-columns: max-content max-content minmax(0, max-content) max-content;
+  justify-content: start;
+}
+
 .dsh-timeline__tool-group-icon {
   display: inline-grid;
   place-items: center;

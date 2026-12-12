@@ -325,6 +325,11 @@
   overflow: clip;
 }
 
+/* Keep the sticky child header below the expanded PTC summary. */
+.dsh-timeline__tool-call > .dsh-timeline__tool-group-summary[aria-expanded='true'] + .dsh-disclosure {
+  --dsh-tool-header-offset: var(--dsh-tool-summary-height);
+}
+
 .dsh-timeline[data-conversation-layout]
   .dsh-timeline__row
   :is(
@@ -334,7 +339,7 @@
     .dsh-tool-row__summary--focused:has(> .dsh-tool-row__toggle[aria-expanded='true'])
   ) {
   position: sticky;
-  inset-block-start: 0;
+  inset-block-start: var(--dsh-tool-header-offset, 0px);
   z-index: 2;
   background: var(--dsh-work-header-background, var(--dsh-surface-raised));
 

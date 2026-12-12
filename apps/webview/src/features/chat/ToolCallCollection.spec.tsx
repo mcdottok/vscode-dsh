@@ -250,6 +250,45 @@ describe('ToolCallCollection', () => {
     expect(panel?.querySelector('[data-subcalls]')).toBeNull()
   })
 
+  it.each(['run_code', 'cua_run_code'])('keeps the %s summary when a child detail opens', (name) => {
+    const tools = [toolNode(name), toolNode('read', name), toolNode('grep', name)]
+    const view = (expanded: string[]): ReactElement => (
+      <ToolCallCollection
+        tools={tools}
+        expanded={new Set(expanded)}
+        onExpandedChange={() => undefined}
+        translate={translate}
+      />
+    )
+    const { rerender } = render(view([]))
+    const summary = screen.getByRole('button', { name: /Nested tool calls/ })
+    fireEvent.click(summary)
+    rerender(view(['read']))
+    expect(screen.getByRole('button', { name: /Nested tool calls/ })).toBe(summary)
+    expect(summary.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(summary)
+    expect(screen.queryByRole('group', { name: 'Nested tool calls' })).toBeNull()
+    fireEvent.click(summary)
+    expect(screen.getByRole('group', { name: 'Nested tool calls' })).toBeDefined()
+    rerender(view([]))
+    expect(summary.getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('reveals an already expanded descendant without hiding the program summary', () => {
+    render(
+      <ToolCallCollection
+        tools={[toolNode('root'), toolNode('child', 'root'), toolNode('read', 'child')]}
+        expanded={new Set(['read'])}
+        onExpandedChange={() => undefined}
+        translate={translate}
+      />,
+    )
+    expect(screen.getByRole('button', { name: /Nested tool calls/ }).getAttribute('aria-expanded')).toBe(
+      'true',
+    )
+    expect(document.querySelector('[data-tool-call-id="read"]')).not.toBeNull()
+  })
+
   it('renders recursively nested child calls with their independent lifecycle status', () => {
     const onExpandedChange = (): void => undefined
     const { container } = render(
