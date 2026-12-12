@@ -480,12 +480,20 @@
   }
 
   .dsh-app[data-conversation-layout='focused']
-    :is(.dsh-session-switcher__workspace, .dsh-session-switcher__list > li):is(:hover, :focus-within) {
+    :is(.dsh-session-switcher__workspace, .dsh-session-switcher__list > li):is(
+      :hover,
+      :focus-within,
+      :has(> .dsh-session-switcher__workspace-actions > [aria-expanded='true'])
+    ) {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
   .dsh-app[data-conversation-layout='focused']
-    :is(.dsh-session-switcher__workspace, .dsh-session-switcher__list > li):is(:hover, :focus-within)
+    :is(.dsh-session-switcher__workspace, .dsh-session-switcher__list > li):is(
+      :hover,
+      :focus-within,
+      :has(> .dsh-session-switcher__workspace-actions > [aria-expanded='true'])
+    )
     :is(.dsh-session-switcher__workspace-actions, .dsh-session-item__actions) {
     position: static;
     transform: none;

@@ -1166,7 +1166,10 @@ html[data-dsh-theme='system']:has(body.vscode-dark)
       :hover,
       :has(:focus-visible)
     )
-    > .dsh-workspace-browser__pin {
+    > :is(
+      .dsh-workspace-browser__pin,
+      .dsh-workspace-browser__action[aria-haspopup='menu'][aria-expanded='false']
+    ) {
     opacity: 0;
     pointer-events: none;
   }
