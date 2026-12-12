@@ -1,4 +1,4 @@
-import { memo, type ReactElement } from 'react'
+import { createContext, memo, useContext, type ReactElement } from 'react'
 import { DisclosureChevron } from '@dsh-vscode/ui'
 import { ContentFlow } from '../../components/common/index.js'
 import { Icon } from '../../ui/Icon.js'
@@ -8,6 +8,8 @@ import { MarkdownContent } from './MarkdownContent.js'
 import { preserveDisclosurePosition, useScrollFollow } from '../../components/common/useScrollFollow.js'
 import { AnimatedDisclosure } from '../../components/common/AnimatedDisclosure.js'
 import { focusedReasoningSummary, latestReasoningLines } from './reasoning-preview.js'
+
+export const FinishedTurnContext = createContext(false)
 
 export interface ReasoningDisclosureProps {
   readonly id: string
@@ -33,7 +35,9 @@ export const ReasoningDisclosure = memo(function ReasoningDisclosure(
 ): ReactElement | null {
   const preference = useConversationLayout()
   const focused = preference?.layout === 'focused'
-  const expanded = props.expanded || (focused && preference.reasoning === 'detailed' && !props.collapsed)
+  const finished = useContext(FinishedTurnContext)
+  const expanded =
+    props.expanded || (!finished && focused && preference.reasoning === 'detailed' && !props.collapsed)
   const content = props.markdown.trim()
   if (content === '') return null
 

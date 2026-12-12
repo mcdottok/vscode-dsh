@@ -77,6 +77,27 @@ afterEach(() => {
 })
 
 describe('focused conversation interactions', () => {
+  it('keeps detailed reasoning folded when reopening a completed turn', () => {
+    localStorage.setItem('dsh-webview-reasoning', 'detailed')
+    const message = {
+      kind: 'assistant-message' as const,
+      id: 'worked',
+      turn: 1,
+      markdown: 'Final answer',
+      reasoning: { markdown: 'Checking details', streaming: false },
+    }
+    const view = render(session('standard', [{ ...message, streaming: true, turnCompleted: false }]))
+    const reasoning = () => view.container.querySelector('.dsh-timeline__reasoning-toggle')!
+    expect(reasoning().getAttribute('aria-expanded')).toBe('true')
+    view.rerender(session('standard', [{ ...message, streaming: false, turnCompleted: true }]))
+    fireEvent.click(view.container.querySelector('.dsh-focused-turn__finish-summary')!)
+    fireEvent.click(screen.getByRole('button', { name: /Analysis complete/u }))
+    expect(reasoning().getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(reasoning())
+    expect(reasoning().getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText('Final answer')).toBeDefined()
+  })
+
   it('folds settled work behind one finished header and keeps a plain reply inline', () => {
     const closed: readonly TimelineNode[] = [
       {

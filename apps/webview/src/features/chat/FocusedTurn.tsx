@@ -8,6 +8,7 @@ import {
 } from '../../components/common/useScrollFollow.js'
 import { AnimatedDisclosure } from '../../components/common/AnimatedDisclosure.js'
 import { ContentFlow } from '../../components/common/index.js'
+import { FinishedTurnContext } from './ReasoningDisclosure.js'
 import { focusedReasoningSummary } from './reasoning-preview.js'
 import { Icon } from '../../ui/Icon.js'
 import { renderAnswerActions, renderAnswerUsage, renderTimelineNode } from './timeline-renderers.js'
@@ -178,7 +179,9 @@ function FocusedTurnFold(props: {
         <DisclosureChevron expanded={open} />
       </button>
       <AnimatedDisclosure id={bodyId} open={open} className="dsh-focused-turn__disclosure">
-        <div className="dsh-focused-turn__finish-body">{segments}</div>
+        <div className="dsh-focused-turn__finish-body">
+          <FinishedTurnContext.Provider value={true}>{segments}</FinishedTurnContext.Provider>
+        </div>
       </AnimatedDisclosure>
     </div>
   )
