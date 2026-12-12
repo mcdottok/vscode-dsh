@@ -301,6 +301,13 @@
   background: transparent;
 }
 
+.dsh-app[data-conversation-layout='focused']
+  .dsh-timeline
+  .dsh-timeline__tool-subcalls
+  :is(.dsh-tool-row__summary, .dsh-tool-card__summary) {
+  min-height: var(--dsh-tool-summary-height);
+}
+
 .dsh-app[data-conversation-layout='focused'] .dsh-timeline__tool-subcalls {
   margin-inline-start: 8px;
   padding-inline-start: 12px;

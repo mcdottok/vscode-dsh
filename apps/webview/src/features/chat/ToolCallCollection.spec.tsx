@@ -238,9 +238,16 @@ describe('ToolCallCollection', () => {
     expect(summary.querySelector('[data-tool-icon]')).not.toBeNull()
     expect(summary.querySelector('.dsh-timeline__tool-group-count')?.textContent).toBe('2')
     expect(summary.querySelector('.dsh-disclosure-chevron')).not.toBeNull()
+    const panel = document.getElementById(summary.getAttribute('aria-controls') ?? '')
+    expect(panel?.classList.contains('dsh-disclosure')).toBe(true)
+    expect(panel?.dataset.open).toBe('false')
     expect(container.querySelector('[data-subcalls]')).toBeNull()
     fireEvent.click(summary)
-    expect(container.querySelectorAll('[data-subcalls] [data-tool-call-id]').length).toBe(2)
+    expect(panel?.dataset.open).toBe('true')
+    expect(panel?.querySelectorAll('[data-subcalls] [data-tool-call-id]')).toHaveLength(2)
+    fireEvent.click(summary)
+    expect(panel?.dataset.open).toBe('false')
+    expect(panel?.querySelector('[data-subcalls]')).toBeNull()
   })
 
   it('renders recursively nested child calls with their independent lifecycle status', () => {

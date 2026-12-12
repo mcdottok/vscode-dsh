@@ -202,6 +202,7 @@ const ToolCardView = memo(function ToolCardView(props: ToolCardViewProps): React
   const expanded = expandedKeys.has(node.id)
   const program =
     tree.children.length > 0 && (node.tool.name === 'run_code' || node.tool.name === 'cua_run_code')
+  const subcallsId = useId()
   const [showChildren, setShowChildren] = useState(false)
   const childTools = program ? tree.children.map((child) => child.node.tool) : []
   const collapsible = program && !treeHasFailure(tree) && canCollapseProgram(tree, expandedKeys)
@@ -261,6 +262,7 @@ const ToolCardView = memo(function ToolCardView(props: ToolCardViewProps): React
         <button
           className="dsh-timeline__tool-group-summary"
           type="button"
+          aria-controls={subcallsId}
           aria-expanded={showChildren}
           onClick={(event) => {
             preserveDisclosurePosition(event.currentTarget)
@@ -277,25 +279,27 @@ const ToolCardView = memo(function ToolCardView(props: ToolCardViewProps): React
           <DisclosureChevron expanded={showChildren} />
         </button>
       ) : null}
-      {tree.children.length === 0 || !childrenVisible ? null : (
-        <div
-          className="dsh-timeline__tool-subcalls"
-          data-subcalls="true"
-          role="group"
-          aria-label={props.translate('timeline.toolSubcalls')}
-        >
-          {tree.children.map((child) => (
-            <ToolCardView
-              key={child.node.id}
-              tree={child}
-              expanded={expandedKeys}
-              onExpandedChange={onExpandedChange}
-              translate={props.translate}
-              {...(props.onOpenLink === undefined ? {} : { onOpenLink: props.onOpenLink })}
-              {...(props.onLoadImage === undefined ? {} : { onLoadImage: props.onLoadImage })}
-            />
-          ))}
-        </div>
+      {tree.children.length === 0 ? null : (
+        <AnimatedDisclosure id={subcallsId} open={childrenVisible} className="dsh-tool-details-disclosure">
+          <div
+            className="dsh-timeline__tool-subcalls"
+            data-subcalls="true"
+            role="group"
+            aria-label={props.translate('timeline.toolSubcalls')}
+          >
+            {tree.children.map((child) => (
+              <ToolCardView
+                key={child.node.id}
+                tree={child}
+                expanded={expandedKeys}
+                onExpandedChange={onExpandedChange}
+                translate={props.translate}
+                {...(props.onOpenLink === undefined ? {} : { onOpenLink: props.onOpenLink })}
+                {...(props.onLoadImage === undefined ? {} : { onLoadImage: props.onLoadImage })}
+              />
+            ))}
+          </div>
+        </AnimatedDisclosure>
       )}
     </div>
   )
