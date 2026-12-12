@@ -1,6 +1,6 @@
 import type { RowActions } from './useSessionOrganizer.js'
 import type { PermissionRequest, SessionSummary, UserQuestion, WorkspaceSummary } from '@dsh-vscode/domain'
-import { useRef, useState, type ReactElement } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { SessionActionsMenu, type MenuPoint } from './SessionActionsMenu.js'
 import {
   SESSION_EDITOR_DRAG_MIME,
@@ -315,12 +315,8 @@ export interface WorkspaceCardProps {
   readonly disclosure: WorkspaceDisclosure | undefined
   readonly sorting: SessionSorting
   readonly sessionCount: number
-  readonly busy: boolean
+  readonly actions: ReactElement
   readonly onSelect: (workspace: WorkspaceSummary) => void
-  readonly onRename: (workspace: WorkspaceSummary, trigger: HTMLElement) => void
-  readonly onReveal: (() => void) | undefined
-  readonly onArchiveAll?: ((workspace: WorkspaceSummary, trigger: HTMLElement) => void) | undefined
-  readonly onRemove: (workspace: WorkspaceSummary, trigger: HTMLElement) => void
   readonly onMove: (workspaceId: string, beforeWorkspaceId: string) => void
 }
 
@@ -330,26 +326,16 @@ export function WorkspaceCard({
   disclosure,
   sorting,
   sessionCount,
-  busy,
+  actions,
   onSelect,
-  onArchiveAll,
-  onRemove,
-  onReveal,
-  onRename,
   onMove,
 }: WorkspaceCardProps): ReactElement {
   const { t } = useI18n()
-  const moreRef = useRef<HTMLButtonElement>(null)
-  const [menu, setMenu] = useState<MenuPoint | 'button' | null>(null)
   const displayName = workspaceDisplayName(workspace.name, t)
   return (
     <div
       className={`dsh-session-switcher__workspace${selected ? ' dsh-session-switcher__workspace--active' : ''}`}
-      onContextMenu={(event) => {
-        if (busy) return
-        event.preventDefault()
-        setMenu(event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : 'button')
-      }}
+      data-workspace-menu-row=""
       draggable={sorting === 'manual'}
       title={sorting === 'manual' ? t('sessions.dragWorkspace') : undefined}
       onDragStart={(event) => {
@@ -399,21 +385,57 @@ export function WorkspaceCard({
         </span>
         <small className="dsh-session-switcher__workspace-count">{sessionCount}</small>
       </button>
-      <div className="dsh-session-switcher__workspace-actions">
-        <button
-          ref={moreRef}
-          className="dsh-icon-button"
-          type="button"
-          aria-label={t('sessions.more', { title: displayName })}
-          title={t('app.moreActions')}
-          aria-haspopup="menu"
-          aria-expanded={menu !== null}
-          disabled={busy}
-          onClick={() => setMenu(menu ? null : 'button')}
-        >
-          <Icon name="more" />
-        </button>
-      </div>
+      <div className="dsh-session-switcher__workspace-actions">{actions}</div>
+    </div>
+  )
+}
+
+export type WorkspaceTarget = Pick<WorkspaceSummary, 'id' | 'name'>
+
+export function WorkspaceMenuButton({
+  workspace,
+  busy,
+  onRename,
+  onReveal,
+  onArchiveAll,
+  onRemove,
+}: {
+  readonly workspace: WorkspaceTarget
+  readonly busy: boolean
+  readonly onRename: (workspace: WorkspaceTarget, trigger: HTMLElement) => void
+  readonly onReveal: (() => void) | undefined
+  readonly onArchiveAll?: ((workspace: WorkspaceTarget, trigger: HTMLElement) => void) | undefined
+  readonly onRemove: (workspace: WorkspaceTarget, trigger: HTMLElement) => void
+}): ReactElement {
+  const { t } = useI18n()
+  const displayName = workspaceDisplayName(workspace.name, t)
+  const moreRef = useRef<HTMLButtonElement>(null)
+  const [menu, setMenu] = useState<MenuPoint | 'button' | null>(null)
+  useEffect(() => {
+    const row = moreRef.current?.closest<HTMLElement>('[data-workspace-menu-row]')
+    if (!row || busy) return
+    const open = (event: MouseEvent): void => {
+      event.preventDefault()
+      setMenu(event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : 'button')
+    }
+    row.addEventListener('contextmenu', open)
+    return () => row.removeEventListener('contextmenu', open)
+  }, [busy])
+  return (
+    <>
+      <button
+        ref={moreRef}
+        className="dsh-icon-button dsh-workspace-browser__action"
+        type="button"
+        aria-label={t('sessions.more', { title: displayName })}
+        title={t('app.moreActions')}
+        aria-haspopup="menu"
+        aria-expanded={menu !== null}
+        disabled={busy}
+        onClick={() => setMenu(menu ? null : 'button')}
+      >
+        <Icon name="more" />
+      </button>
       {menu && !busy && (
         <SessionActionsMenu
           trigger={moreRef}
@@ -427,6 +449,6 @@ export function WorkspaceCard({
           onDelete={(trigger) => onRemove(workspace, trigger)}
         />
       )}
-    </div>
+    </>
   )
 }

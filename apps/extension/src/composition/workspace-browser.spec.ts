@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import path from 'node:path'
 import type { RequestGatewayDependencies } from './request-gateway-dependencies.js'
-import { workspaceBrowser, WORKSPACE_HANDOFF, WORKSPACE_BROWSER_STARTED_AT } from './workspace-browser.js'
+import {
+  workspaceBrowser,
+  workspaceMenuAction,
+  WORKSPACE_HANDOFF,
+  WORKSPACE_BROWSER_STARTED_AT,
+} from './workspace-browser.js'
 
 const native = vi.hoisted(() => ({
   trusted: true,
@@ -22,6 +27,7 @@ vi.mock('vscode', () => ({
 vi.mock('node:fs/promises', () => ({ stat: native.stat }))
 
 interface BrowserFixture {
+  readonly deps: RequestGatewayDependencies
   readonly workspace: {
     path: string
     sessionIds?: readonly string[]
@@ -67,10 +73,15 @@ function fixture(withSnapshot = false): BrowserFixture {
     workspaces: { listArchivedSessionIds: vi.fn().mockResolvedValue([]) },
   }
   const ensure = vi.fn().mockResolvedValue({ id: 'temporary' })
-  const other = { id: 'w2', name: 'Other', path: '/fixture/other', sessionCount: 1 }
+  const other = { id: 'w2', name: 'Other', path: path.resolve('/fixture/other'), sessionCount: 1 }
   const deps = {
     backendService: { requireBackend: () => backend },
-    workspaceUseCases: { list: vi.fn().mockResolvedValue([workspace]) },
+    workspaceUseCases: {
+      list: vi.fn().mockResolvedValue(withSnapshot ? [workspace, other] : [workspace]),
+      rename: vi.fn(),
+      remove: vi.fn(),
+      archiveAllSessions: vi.fn(),
+    },
     listCurrentWorkspaces: vi.fn().mockResolvedValue([workspace]),
     ...(withSnapshot
       ? {
@@ -88,7 +99,7 @@ function fixture(withSnapshot = false): BrowserFixture {
     payload: Parameters<typeof workspaceBrowser>[1],
     signal = new AbortController().signal,
   ): Promise<unknown> => workspaceBrowser(deps, payload, signal)
-  return { workspace, session, backend, history, get, update, ensure, request }
+  return { deps, workspace, session, backend, history, get, update, ensure, request }
 }
 
 beforeEach(() => {
@@ -99,6 +110,37 @@ beforeEach(() => {
 })
 
 describe('workspace browser Host boundary', () => {
+  it('manages registered workspaces outside the window without allowing unknown or untrusted targets', async () => {
+    const { deps, backend } = fixture(true)
+    const rename = vi.spyOn(deps.workspaceUseCases, 'rename')
+    const archive = vi.spyOn(deps.workspaceUseCases, 'archiveAllSessions')
+    const remove = vi.spyOn(deps.workspaceUseCases, 'remove')
+    const signal = new AbortController().signal
+    const run = (
+      type: 'workspace.remove' | 'workspace.archiveAllSessions' | 'workspace.reveal',
+      workspaceId = 'w2',
+    ): Promise<void> =>
+      workspaceMenuAction(deps, { type, requestId: 'test', payload: { workspaceId } }, signal)
+    await workspaceMenuAction(
+      deps,
+      { type: 'workspace.rename', requestId: 'test', payload: { workspaceId: 'w2', name: 'New' } },
+      signal,
+    )
+    expect(rename).toHaveBeenCalledWith('w2', 'New', signal)
+    await run('workspace.reveal')
+    expect(native.execute).toHaveBeenCalledWith('revealFileInOS', { fsPath: path.resolve('/fixture/other') })
+    await run('workspace.archiveAllSessions')
+    expect(archive).toHaveBeenCalledWith('w2', signal)
+    await run('workspace.remove')
+    expect(remove).toHaveBeenCalledWith('w2', signal)
+    await expect(run('workspace.remove', 'missing')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+    delete backend.connection.pid
+    await expect(run('workspace.reveal')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+    native.trusted = false
+    await expect(run('workspace.remove')).rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
+    expect(remove).toHaveBeenCalledTimes(1)
+  })
+
   it('returns only the requested local workspace path in a trusted window', async () => {
     const f = fixture(true)
     f.workspace.path = path.resolve('/fixture/project')

@@ -135,6 +135,38 @@ describe('DSH workspace navigation posture', () => {
     expect(screen.getByText('Fix login bug', { selector: 'strong' }).getAttribute('title')).toBe('')
   })
 
+  it('shares workspace actions with pinned and other groups and refreshes after a change', async () => {
+    const onRemoveWorkspace = vi.fn().mockResolvedValue(undefined)
+    const browseWorkspaces = vi.fn((action: string) =>
+      Promise.resolve({
+        items:
+          action === 'list' && !onRemoveWorkspace.mock.calls.length
+            ? [{ id: 'w3', name: 'Gamma', canOpen: true }]
+            : [],
+      }),
+    )
+    const onRevealWorkspace = vi.fn().mockResolvedValue(undefined)
+    renderDrawer({
+      browseWorkspaces,
+      workspaces: [workspaces[0]!, { ...workspaces[1]!, pinnedFolder: 'child' }],
+      onRemoveWorkspace,
+      onRevealWorkspace,
+      onArchiveWorkspace: vi.fn(),
+    })
+    const other = await screen.findByRole('button', { name: 'More actions for Gamma' })
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Expand or collapse Beta' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Show in folder' }))
+    expect(onRevealWorkspace).toHaveBeenCalledWith('w2')
+    fireEvent.click(other)
+    expect(screen.getByRole('menuitem', { name: 'Rename workspace Gamma' })).toBeDefined()
+    expect(screen.getByRole('menuitem', { name: 'Archive all sessions' })).toBeDefined()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete workspace Gamma' }))
+    expect(onRemoveWorkspace).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete workspace' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'More actions for Gamma' })).toBeNull())
+    expect(onRemoveWorkspace).toHaveBeenCalledWith('w3')
+  })
+
   it('toggles current and pinned workspace groups from their titles and chevrons', async () => {
     const browseWorkspaces = vi.fn().mockResolvedValue({ items: [] })
     renderDrawer({

@@ -20,7 +20,7 @@ import { useDismissibleLayer } from '../../components/common/useDismissibleLayer
 import { useConversationLayout } from '../../app/ConversationLayoutProvider.js'
 import { AnimatedDisclosure } from '../../components/common/AnimatedDisclosure.js'
 import { ModalDialog } from '../../components/common/ModalDialog.js'
-import type { WorkspaceDisclosure } from './session-list-rows.js'
+import type { WorkspaceDisclosure, WorkspaceTarget } from './session-list-rows.js'
 import { formatSessionActivity } from './session-drawer-model.js'
 
 type Request = AppStore['workspaceBrowser']
@@ -54,6 +54,7 @@ export function WorkspaceBrowserGroups(props: {
   query: string
   archiveFilter: string
   renderUngrouped?: () => ReactNode
+  renderActions?: (workspace: WorkspaceTarget, canReveal: boolean) => ReactNode
   renderHeader: (workspace: WorkspaceSummary, disclosure: WorkspaceDisclosure) => ReactNode
   renderCurrent: (workspace: WorkspaceSummary) => ReactNode
   onCreate: (workspaceId: string) => void
@@ -292,7 +293,11 @@ export function WorkspaceBrowserGroups(props: {
             {workspace.pinnedFolder && !props.workspaces[index - 1]?.pinnedFolder && (
               <p className="dsh-workspace-browser__label">{t('sessions.browser.pinnedGroup')}</p>
             )}
-            <div className="dsh-workspace-browser__current-header" {...pathHintEvents(workspace.id)}>
+            <div
+              className="dsh-workspace-browser__current-header"
+              data-workspace-menu-row=""
+              {...pathHintEvents(workspace.id)}
+            >
               {workspace.pinnedFolder !== undefined ? (
                 <>
                   <button
@@ -320,6 +325,7 @@ export function WorkspaceBrowserGroups(props: {
                       </span>
                     </span>
                   </button>
+                  {props.renderActions?.(workspace, true)}
                   <button
                     className="dsh-icon-button dsh-workspace-browser__action"
                     type="button"
@@ -402,7 +408,7 @@ export function WorkspaceBrowserGroups(props: {
         const waitingForRows = matches === undefined && error === undefined
         return (
           <section key={project.id} className="dsh-workspace-browser__group">
-            <div className="dsh-workspace-browser__other-header">
+            <div className="dsh-workspace-browser__other-header" data-workspace-menu-row="">
               <button
                 className="dsh-workspace-browser__heading"
                 {...pathHintEvents(project.id)}
@@ -430,6 +436,7 @@ export function WorkspaceBrowserGroups(props: {
                 </span>
                 {matches && <small>{matches.length}</small>}
               </button>
+              {props.renderActions?.(project, project.canOpen)}
               {project.canPin ? (
                 <button
                   className="dsh-icon-button dsh-workspace-browser__action dsh-workspace-browser__pin"

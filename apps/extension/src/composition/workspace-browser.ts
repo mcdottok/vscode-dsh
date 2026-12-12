@@ -20,6 +20,56 @@ import { sameWorkspacePath } from './workspace-state.js'
 export const WORKSPACE_HANDOFF = 'dsh.workspace.browserHandoff'
 export const WORKSPACE_BROWSER_STARTED_AT = Date.now()
 type BrowserRequest = Extract<WebviewRequest, { type: 'workspace.browser' }>['payload']
+type MenuRequest = Extract<
+  WebviewRequest,
+  { type: 'workspace.rename' | 'workspace.archiveAllSessions' | 'workspace.remove' | 'workspace.reveal' }
+>
+
+// These actions manage registered DSH workspaces, including groups outside this
+// window. They grant no session access and never take a path from the Webview.
+export async function workspaceMenuAction(
+  deps: RequestGatewayDependencies,
+  request: MenuRequest,
+  signal: AbortSignal,
+): Promise<void> {
+  if (!vscode.workspace.isTrusted) throw denied()
+  const backend = deps.backendService.requireBackend()
+  const { workspaceUseCases } = deps
+  const workspace = (await workspaceUseCases.list(signal)).find(
+    (item) => item.id === request.payload.workspaceId,
+  )
+  signal.throwIfAborted()
+  if (!workspace || !vscode.workspace.isTrusted || deps.backendService.requireBackend() !== backend)
+    throw denied()
+  switch (request.type) {
+    case 'workspace.reveal': {
+      const folder = workspace.path
+      if (
+        !folder ||
+        !(process.platform === 'win32' ? isWindowsFilePath(folder) : path.isAbsolute(folder)) ||
+        folder.length > 32767 ||
+        folder.includes('\0') ||
+        !hasLocalWorkspaceAuthority(backend.connection)
+      )
+        throw denied()
+      await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(folder))
+      return
+    }
+    case 'workspace.rename':
+      await workspaceUseCases.rename(workspace.id, request.payload.name, signal)
+      break
+    case 'workspace.archiveAllSessions':
+      await workspaceUseCases.archiveAllSessions(workspace.id, signal)
+      break
+    case 'workspace.remove':
+      await workspaceUseCases.remove(workspace.id, signal)
+      if (workspace.path && deps.parentWorkspaces?.pinned([workspace]).length)
+        deps.retireParentWorkspaceTranscripts?.(workspace.path)
+      break
+  }
+  deps.invalidateCurrentWorkspaceSessionDetails?.()
+}
+
 export async function workspaceBrowser(
   deps: RequestGatewayDependencies,
   request: BrowserRequest,

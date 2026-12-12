@@ -30,7 +30,13 @@ import { useDismissibleLayer } from '../../components/common/useDismissibleLayer
 import { Icon } from '../../ui/Icon.js'
 import { displaySessionTitle } from './session-title.js'
 import { DeleteSessionDialog, WorkspaceActionDialog, RenameDialog } from './session-drawer-dialogs.js'
-import { SessionRow, WorkspaceCard, type WorkspaceDisclosure } from './session-list-rows.js'
+import {
+  SessionRow,
+  WorkspaceCard,
+  WorkspaceMenuButton,
+  type WorkspaceTarget,
+  type WorkspaceDisclosure,
+} from './session-list-rows.js'
 import { SessionListMotion } from './SessionListMotion.js'
 import { useI18n } from '../../i18n.js'
 import {
@@ -121,7 +127,7 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
   const [renameError, setRenameError] = useState<string>()
   const [workspaceAction, setWorkspaceAction] = useState<{
     kind: 'remove' | 'archive'
-    workspace: WorkspaceSummary
+    workspace: WorkspaceTarget
   }>()
   const [removeError, setRemoveError] = useState<string>()
   const [archiveError, setArchiveError] = useState<string>()
@@ -179,7 +185,7 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
     if (!isControlled) setInternalOpen(resolved)
     props.onOpenChange?.(resolved)
   }
-  const [moveRevision, setMoveRevision] = useState(0)
+  const [browserRevision, setBrowserRevision] = useState(0)
   const [revision, setRevision] = useState(0)
   const organizer = useSessionOrganizer(open, props.browseWorkspaces, props.organizerKey, revision)
   const runAction = (sessionId: string, action: SessionAction, target?: string): void => {
@@ -192,7 +198,7 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
     void operation
       .then((result) => {
         // Discard cached previews and in-flight reads from before the move.
-        if (action === 'relocateSession' && object(result)?.changed === true) setMoveRevision((n) => n + 1)
+        if (action === 'relocateSession' && object(result)?.changed === true) setBrowserRevision((n) => n + 1)
         if (action === 'fork' && !docked) setOpen(false)
         setRevision((n) => n + 1)
       })
@@ -481,7 +487,14 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
         ? props.onRename(renameTarget.id, title)
         : props.onRenameWorkspace(renameTarget.id, title)
     void operation
-      .then(() => closeRenameDialog())
+      .then(() => {
+        if (
+          renameTarget.kind === 'workspace' &&
+          !props.workspaces.some((item) => item.id === renameTarget.id)
+        )
+          setBrowserRevision((n) => n + 1)
+        closeRenameDialog()
+      })
       .catch((reason: unknown) => {
         setRenameError(reason instanceof Error ? reason.message : t('sessions.renameFailed'))
       })
@@ -501,6 +514,8 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
     }
     void action(workspace.id)
       .then(() => {
+        if (kind === 'remove' || !props.workspaces.some((item) => item.id === workspace.id))
+          setBrowserRevision((n) => n + 1)
         if (kind === 'remove')
           setSelectedWorkspaceId((current) => (current === workspace.id ? undefined : current))
         setWorkspaceAction(undefined)
@@ -578,6 +593,41 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
     />
   )
 
+  const renderWorkspaceActions = (workspace: WorkspaceTarget, canReveal = true): ReactElement => (
+    <WorkspaceMenuButton
+      workspace={workspace}
+      busy={mutationBusy}
+      onRename={(target, trigger) => {
+        dialogTriggerRef.current = trigger
+        startRename({ kind: 'workspace', id: target.id, title: target.name })
+      }}
+      onArchiveAll={
+        props.onArchiveWorkspace === undefined
+          ? undefined
+          : (target, trigger) => {
+              dialogTriggerRef.current = trigger
+              setRemoveError(undefined)
+              setWorkspaceAction({ kind: 'archive', workspace: target })
+            }
+      }
+      onReveal={
+        canReveal
+          ? props.onRevealWorkspace &&
+            (() => {
+              setMoveError(undefined)
+              void props
+                .onRevealWorkspace?.(workspace.id)
+                .catch(() => setMoveError(t('sessions.workspaceRevealFailed')))
+            })
+          : undefined
+      }
+      onRemove={(target, trigger) => {
+        dialogTriggerRef.current = trigger
+        setRemoveError(undefined)
+        setWorkspaceAction({ kind: 'remove', workspace: target })
+      }}
+    />
+  )
   const renderWorkspaceCard = (
     workspace: WorkspaceSummary,
     disclosure?: WorkspaceDisclosure,
@@ -597,37 +647,10 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
             ).length
           : workspaceSessions(workspace).length
       }
-      busy={mutationBusy}
+      actions={renderWorkspaceActions(workspace)}
       onSelect={(target) => {
         setSelectedWorkspaceId(target.id)
         setWorkspaceDisplay('current')
-      }}
-      onRename={(target, trigger) => {
-        dialogTriggerRef.current = trigger
-        startRename({ kind: 'workspace', id: target.id, title: target.name })
-      }}
-      onArchiveAll={
-        props.onArchiveWorkspace === undefined
-          ? undefined
-          : (target, trigger) => {
-              dialogTriggerRef.current = trigger
-              setRemoveError(undefined)
-              setWorkspaceAction({ kind: 'archive', workspace: target })
-            }
-      }
-      onReveal={
-        props.onRevealWorkspace &&
-        (() => {
-          setMoveError(undefined)
-          void props
-            .onRevealWorkspace?.(workspace.id)
-            .catch(() => setMoveError(t('sessions.workspaceRevealFailed')))
-        })
-      }
-      onRemove={(target, trigger) => {
-        dialogTriggerRef.current = trigger
-        setRemoveError(undefined)
-        setWorkspaceAction({ kind: 'remove', workspace: target })
       }}
       onMove={moveWorkspace}
     />
@@ -857,7 +880,7 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
             {props.browseWorkspaces ? (
               <>
                 <WorkspaceBrowserGroups
-                  key={moveRevision}
+                  key={browserRevision}
                   open={open}
                   request={props.browseWorkspaces}
                   workspaces={props.workspaces}
@@ -872,6 +895,7 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
                   archiveFilter={archiveFilter}
                   onCreate={props.onCreate}
                   renderHeader={renderWorkspaceCard}
+                  renderActions={renderWorkspaceActions}
                   renderUngrouped={() => {
                     const rows = ungroupedSessions(listProjectionInput, props.workspaces)
                     return rows.length ? (

@@ -1,6 +1,6 @@
 import { sessionTargets } from './session-targets.js'
 import { SidebarHandoff } from './sidebar-handoff.js'
-import { workspaceBrowser } from './workspace-browser.js'
+import { workspaceBrowser, workspaceMenuAction } from './workspace-browser.js'
 import { AppError } from '@dsh-vscode/domain'
 import type { WebviewRequest } from '@dsh-vscode/webview-protocol'
 import * as vscode from 'vscode'
@@ -517,32 +517,13 @@ export function createRequestGateway(deps: RequestGatewayDependencies): RequestG
       await vscode.commands.executeCommand('workbench.action.addRootFolder')
       return { opened: true }
     }
-    if (request.type === 'workspace.rename') {
-      await requireCurrentWorkspaceId(request.payload.workspaceId, signal)
-      return workspaceUseCases.rename(request.payload.workspaceId, request.payload.name, signal)
-    }
-    if (request.type === 'workspace.archiveAllSessions') {
-      await requireCurrentWorkspaceId(request.payload.workspaceId, signal)
-      return workspaceUseCases.archiveAllSessions(request.payload.workspaceId, signal)
-    }
-    if (request.type === 'workspace.reveal') {
-      const workspace = (await listCurrentWorkspaces(signal)).find(
-        (item) => item.id === request.payload.workspaceId,
-      )
-      if (!workspace?.path)
-        throw new AppError({
-          code: 'PERMISSION_DENIED',
-          message: 'Workspace folder unavailable.',
-          retryable: false,
-        })
-      await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(workspace.path))
-      return
-    }
-    if (request.type === 'workspace.remove') {
-      await requireCurrentWorkspaceId(request.payload.workspaceId, signal)
-      const result = await workspaceUseCases.remove(request.payload.workspaceId, signal)
-      return result
-    }
+    if (
+      request.type === 'workspace.rename' ||
+      request.type === 'workspace.archiveAllSessions' ||
+      request.type === 'workspace.reveal' ||
+      request.type === 'workspace.remove'
+    )
+      return workspaceMenuAction(deps, request, signal)
     if (request.type === 'workspace.move') {
       await requireCurrentWorkspaceId(request.payload.workspaceId, signal)
       return workspaceUseCases.insertBefore(
