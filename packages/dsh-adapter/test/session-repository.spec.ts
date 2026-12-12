@@ -48,6 +48,36 @@ const createInput = {
 }
 
 describe('SessionRepository workspace blank reuse compatibility', () => {
+  it('sends only cwd for ungrouped sessions and never infers membership from cwd', async () => {
+    const calls: { method: string; params: unknown }[] = []
+    const repo = new Rc6SessionRepository(sessionCreateTransport(calls), undefined, undefined, {
+      ungrouped: true,
+    })
+    const input = { cwd: 'C:\\workspace', configuration: createInput.configuration }
+    await repo.create(input)
+    expect(calls[0]).toEqual({
+      method: 'session.create',
+      params: { cwd: input.cwd, agentPreset: 'standard' },
+    })
+    const page = await repo.list({}, undefined, {
+      workspaceSnapshot: {
+        items: [
+          {
+            id: 'w',
+            name: 'Project',
+            path: input.cwd,
+            sessionIds: [],
+            createdAt: '',
+            updatedAt: '',
+            sessionCount: 0,
+          },
+        ],
+        archivedSessionIds: new Set(),
+      },
+    })
+    expect(page.items[0]?.workspaceId).toBe('')
+    await expect(new Rc6SessionRepository(sessionCreateTransport(calls)).create(input)).rejects.toThrow()
+  })
   it('keeps the rc.6 request shape unchanged when reuse is requested by a newer client', async () => {
     const calls: { method: string; params: unknown }[] = []
     await new Rc6SessionRepository(sessionCreateTransport(calls)).create(createInput)

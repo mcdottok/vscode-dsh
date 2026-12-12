@@ -39,13 +39,8 @@ import type { Rc6SessionRepositoryOptions } from './session/options.js'
 import { setSessionConfiguration } from './session/set-configuration.js'
 import { SessionPromptQueue } from './session/prompt-queue.js'
 import { SessionSummaryCache } from './session/summary-cache.js'
-import { samePath } from './session/path.js'
-import {
-  compactHistoryEvents,
-  fallbackSessionSummary,
-  historyCwd,
-  sequenceRanges,
-} from './session/history.js'
+
+import { compactHistoryEvents, fallbackSessionSummary, sequenceRanges } from './session/history.js'
 import { asRecord, configurationFromRawHistory } from './session/configuration.js'
 import { parseImageAttachmentLimits } from './session/image-limits.js'
 import {
@@ -76,6 +71,7 @@ export class Rc6SessionRepository implements SessionRepository {
   /** The list projection is a hint that can be reused by the following open.
    * The history page remains the authoritative payload; keeping this local
    * hint avoids issuing a second session.list just to recover title/status. */
+  private readonly supportsUngrouped: boolean
   private readonly sessionSummaries = new SessionSummaryCache()
   private readonly promptQueue: SessionPromptQueue
   private readonly imageLimitsBySession = new Map<string, ImageAttachmentLimits>()
@@ -84,9 +80,10 @@ export class Rc6SessionRepository implements SessionRepository {
   public constructor(
     private readonly transport: DshTransport,
     private readonly workspaceRepository?: Rc6WorkspaceRepository,
-    private readonly pathComparator: ((left: string, right: string) => boolean) | undefined = undefined,
+    _pathComparator: ((left: string, right: string) => boolean) | undefined = undefined,
     options: Rc6SessionRepositoryOptions = {},
   ) {
+    this.supportsUngrouped = options.ungrouped === true
     this.supportsPreallocatedSessionId =
       options.preallocatedSessionId === true || options.reuseWorkspaceBlank === true
     this.supportsWorkspaceBlankReuse = options.reuseWorkspaceBlank === true
@@ -209,15 +206,7 @@ export class Rc6SessionRepository implements SessionRepository {
       const workspaceBySession = new Map<string, string>()
       for (const workspace of workspaces)
         for (const sessionId of workspace.sessionIds ?? []) workspaceBySession.set(sessionId, workspace.id)
-      items = items.map((item) => {
-        const workspaceId =
-          workspaceBySession.get(item.id) ??
-          (item.workspaceId.trim() === '' ? undefined : item.workspaceId) ??
-          workspaces.find(
-            (workspace) => item.cwd !== undefined && samePath(workspace.path, item.cwd, this.pathComparator),
-          )?.id
-        return { ...item, ...(workspaceId === undefined ? {} : { workspaceId }) }
-      })
+      items = items.map((item) => ({ ...item, workspaceId: workspaceBySession.get(item.id) ?? '' }))
     }
     if (options?.includeSession !== undefined) items = items.filter(options.includeSession)
     // session.list carries a partial, possibly stale hint. Only a history
@@ -294,20 +283,10 @@ export class Rc6SessionRepository implements SessionRepository {
       // absent for one registry turn while its durable history is already
       // readable, especially while workspace attachment is being published.
       // History is the authoritative existence check for session.open.
-      const cwd = historyCwd(rawHistory)
-      let workspaceId: string | undefined
-      try {
-        const workspaceSnapshot = await this.workspaceRepository?.listWithArchiveState(signal)
-        workspaceId = workspaceSnapshot?.items.find(
-          (workspace) =>
-            workspace.sessionIds?.includes(sessionId) === true ||
-            (cwd !== undefined && samePath(workspace.path, cwd, this.pathComparator)),
-        )?.id
-      } catch {
-        // A session can still be reopened from history while the workspace
-        // registry is catching up; the extension performs the final scope
-        // check against its current workspace snapshot.
-      }
+      const workspaceSnapshot = await this.workspaceRepository?.listWithArchiveState(signal)
+      const workspaceId = workspaceSnapshot?.items.find((workspace) =>
+        workspace.sessionIds?.includes(sessionId),
+      )?.id
       summary = fallbackSessionSummary(
         sessionId,
         history.events,
@@ -477,6 +456,7 @@ export class Rc6SessionRepository implements SessionRepository {
   }
 
   public async create(input: SessionCreateInput, signal?: AbortSignal): Promise<SessionDetail> {
+    if (input.cwd !== undefined && !this.supportsUngrouped) throw unavailable('ungrouped session creation')
     // rc.6 treats an omitted agentPreset as the deployment default.  An empty
     // value must therefore stay omitted; sending `agentPreset: ''` asks the
     // host to resolve an invalid preset id and is rejected by deployments that
@@ -499,7 +479,7 @@ export class Rc6SessionRepository implements SessionRepository {
     const value = requiredRecord(
       await this.createSession(
         {
-          ...(input.workspaceId.length === 0 ? {} : { workspaceId: input.workspaceId }),
+          ...(input.cwd !== undefined ? { cwd: input.cwd } : { workspaceId: input.workspaceId }),
           ...(reusableSessionId === undefined ? {} : { sessionId: reusableSessionId }),
           ...(reusingWorkspaceBlank ? { reuseWorkspaceBlank: true } : {}),
           ...(agentPreset === '' ? {} : { agentPreset }),

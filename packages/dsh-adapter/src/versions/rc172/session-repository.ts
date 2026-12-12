@@ -21,6 +21,7 @@ export class Rc172SessionRepository extends Rc6SessionRepository {
     const presets = new Rc172PresetRepository(remoteTransport)
     super(remoteTransport, workspaces, samePath, {
       ...options,
+      ungrouped: true,
       selectAgentPreset: (sessionId, presetId, signal) => presets.select(sessionId, presetId, signal),
     })
   }

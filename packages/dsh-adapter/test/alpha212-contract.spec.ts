@@ -364,7 +364,19 @@ describe('alpha212 Session migration boundary', () => {
       {},
     )
     const page = await repository.list({ archived: false }, undefined, {
-      workspaceSnapshot: { items: [], archivedSessionIds: new Set(['archived']) },
+      workspaceSnapshot: {
+        items: [
+          {
+            id: 'current',
+            name: 'Current',
+            createdAt: '',
+            updatedAt: '',
+            sessionCount: 2,
+            sessionIds: ['member', 'archived'],
+          },
+        ],
+        archivedSessionIds: new Set(['archived']),
+      },
       includeSession: (session) => session.workspaceId === 'current',
     })
 

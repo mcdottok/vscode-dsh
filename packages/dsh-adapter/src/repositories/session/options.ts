@@ -8,6 +8,7 @@ export interface Rc6SessionRepositoryOptions {
   readonly supportsSessionRestore?: boolean
   readonly readPermissionPresets?: ((signal?: AbortSignal) => Promise<readonly string[]>) | undefined
   /** rc.2 accepts an idempotency/preallocated sessionId without rc.1's reuse flag. */
+  readonly ungrouped?: boolean
   readonly preallocatedSessionId?: boolean
   readonly reuseWorkspaceBlank?: boolean
   /** rc.2 raises the DSH image envelope to 20 MiB per image / 200 MiB per message. */

@@ -129,8 +129,15 @@ export interface SubagentHistoryQuery {
   readonly pageSize?: number
 }
 
-export interface SessionCreateInput {
-  readonly workspaceId: string
+export type SessionCreateInput = (
+  | { readonly workspaceId: string; readonly cwd?: never }
+  | {
+      readonly cwd: string
+      readonly workspaceId?: never
+      readonly sessionId?: never
+      readonly reuseWorkspaceBlank?: never
+    }
+) & {
   /** Existing blank session selected by the official workspace runtime. */
   readonly sessionId?: string
   /** Ask a capable Host to adopt the selected blank workspace session. */

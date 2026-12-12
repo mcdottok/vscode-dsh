@@ -39,7 +39,10 @@ export class SessionUseCases {
   }
 
   public create(input: SessionCreateInput, signal?: AbortSignal): Promise<SessionDetail> {
-    if (input.workspaceId.trim() === '') throw new Error('Workspace is required')
+    if (input.workspaceId === undefined) {
+      if (!input.cwd?.trim() || input.cwd.includes('\0')) throw new Error('A working directory is required')
+    } else if (input.workspaceId.trim() === '' || input.cwd !== undefined)
+      throw new Error('Workspace is required')
     return this.backendService.requireBackend().sessions.create(input, signal)
   }
 
