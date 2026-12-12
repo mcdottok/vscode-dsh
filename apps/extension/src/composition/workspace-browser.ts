@@ -10,9 +10,8 @@ import { hasLocalWorkspaceAuthority } from '../view/session-workspace-scope.js'
 import {
   SESSION_FILTER_KEY,
   SESSION_FILTER_NAMESPACE,
-  isFilteredSessionId,
   parseSessionFilters,
-  visibleSessionCount,
+  visibleBrowserSession,
 } from './session-visibility.js'
 import { sameWorkspacePath } from './workspace-state.js'
 
@@ -115,7 +114,7 @@ export async function workspaceBrowser(
     const page = await listWorkspaceSessions(workspace.id)
     if (
       !page.items.some(
-        (item) => item.id === pending.sessionId && !isFilteredSessionId(item.id, sessionFilters()),
+        (item) => item.id === pending.sessionId && visibleBrowserSession(item, sessionFilters()),
       )
     )
       return {}
@@ -132,7 +131,7 @@ export async function workspaceBrowser(
         return {
           id: item.id,
           name: item.name,
-          count: visibleSessionCount(item, sessionFilters()),
+
           current: current.some((entry) => entry.id === item.id),
           canOpen: local && item.path !== undefined,
           ...(child === undefined ? {} : { isChildFolder: true }),
@@ -149,8 +148,8 @@ export async function workspaceBrowser(
   if (request.action === 'sessions')
     return {
       items: page.items
-        // Scratch Sessions left by external automation are not this window's work.
-        .filter((item) => !item.blank && !isFilteredSessionId(item.id, sessionFilters()))
+
+        .filter((item) => visibleBrowserSession(item, sessionFilters()))
         .map((item) => ({
           id: item.id,
           title: item.title,
@@ -160,7 +159,7 @@ export async function workspaceBrowser(
         })),
     }
   const session = page.items.find(
-    (item) => item.id === request.sessionId && !isFilteredSessionId(item.id, sessionFilters()),
+    (item) => item.id === request.sessionId && visibleBrowserSession(item, sessionFilters()),
   )
   if (!session) throw denied()
   if (request.action === 'open') {

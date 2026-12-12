@@ -144,14 +144,33 @@ describe('workspace browser Host boundary', () => {
     expect(f.backend.workspaces.listArchivedSessionIds).not.toHaveBeenCalled()
   })
 
-  it('hides external scratch sessions from another workspace list and its count', async () => {
+  it('keeps forks but excludes subagents and blank sessions even with an empty filter', async () => {
+    const f = fixture(true)
+    native.config = ''
+    f.backend.sessions.list.mockResolvedValue({
+      items: [
+        { id: 'fork', parentSessionId: 's', blank: false },
+        { id: 'child', origin: 'subagent', blank: false },
+        { id: 'empty', blank: true },
+      ],
+    })
+    expect(await f.request({ action: 'sessions', workspaceId: 'w2' })).toMatchObject({
+      items: [{ id: 'fork' }],
+    })
+    for (const action of ['preview', 'open'] as const)
+      await expect(f.request({ action, workspaceId: 'w2', sessionId: 'child' })).rejects.toMatchObject({
+        code: 'PERMISSION_DENIED',
+      })
+  })
+
+  it('hides external scratch sessions from another workspace list without guessing unloaded counts', async () => {
     const f = fixture(true)
     f.workspace.sessionIds = ['s1', 'mnemon-review-v1-aa94ed74']
     f.workspace.sessionCount = 2
     const listed = (await f.request({ action: 'list' })) as {
-      items: { id: string; count: number }[]
+      items: { id: string; count?: number }[]
     }
-    expect(listed.items.find((item) => item.id === 'w1')?.count).toBe(1)
+    expect(listed.items.find((item) => item.id === 'w1')?.count).toBeUndefined()
     f.backend.sessions.list.mockResolvedValueOnce({
       items: [
         { id: 'mnemon-run-v1-0ebfc150', title: 'Mnemon skill review', blank: false },
@@ -172,9 +191,9 @@ describe('workspace browser Host boundary', () => {
     f.workspace.sessionCount = 3
     native.config = ' Mnemon , scratch '
     const listed = (await f.request({ action: 'list' })) as {
-      items: { id: string; count: number }[]
+      items: { id: string; count?: number }[]
     }
-    expect(listed.items.find((item) => item.id === 'w1')?.count).toBe(1)
+    expect(listed.items.find((item) => item.id === 'w1')?.count).toBeUndefined()
     f.backend.sessions.list.mockResolvedValueOnce({
       items: [
         { id: 'task.mnemon-run', title: 'Scratch run', blank: false },
@@ -187,15 +206,15 @@ describe('workspace browser Host boundary', () => {
     })
     native.config = ''
     const unfiltered = (await f.request({ action: 'list' })) as {
-      items: { id: string; count: number }[]
+      items: { id: string; count?: number }[]
     }
-    expect(unfiltered.items.find((item) => item.id === 'w1')?.count).toBe(3)
+    expect(unfiltered.items.find((item) => item.id === 'w1')?.count).toBeUndefined()
   })
 
   it('returns directory metadata without paths and previews without activating a session', async () => {
     const f = fixture()
     expect(await f.request({ action: 'list' })).toEqual({
-      items: [{ id: 'w1', name: 'Project', count: 1, current: true, canOpen: true }],
+      items: [{ id: 'w1', name: 'Project', current: true, canOpen: true }],
     })
     expect(
       await f.request({ action: 'preview', workspaceId: 'w1', sessionId: 's1', beforeSequence: 40 }),

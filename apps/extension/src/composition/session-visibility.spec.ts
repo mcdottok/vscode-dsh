@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { WorkspaceSummary } from '@dsh-vscode/domain'
 import {
   DEFAULT_SESSION_FILTER,
   isFilteredSessionId,
   isSessionFilterTypo,
   normalizeSessionFilter,
   parseSessionFilters,
-  visibleSessionCount,
+  visibleBrowserSession,
 } from './session-visibility.js'
 
 describe('session visibility', () => {
@@ -33,12 +32,9 @@ describe('session visibility', () => {
     expect(isFilteredSessionId('session-8dc1', ['mnemon-'])).toBe(false)
   })
 
-  it('counts the Sessions the list would show', () => {
-    const workspace: Pick<WorkspaceSummary, 'sessionCount' | 'sessionIds'> = {
-      sessionCount: 3,
-      sessionIds: ['session-a', 'mnemon-run-v1', 'session-b'],
-    }
-    expect(visibleSessionCount(workspace, ['mnemon-'])).toBe(2)
-    expect(visibleSessionCount({ sessionCount: 3 }, ['mnemon-'])).toBe(3)
+  it('uses session metadata before applying optional id filters', () => {
+    expect(visibleBrowserSession({ id: 'a', origin: 'subagent', blank: false }, [])).toBe(false)
+    expect(visibleBrowserSession({ id: 'a', blank: false }, ['a'])).toBe(false)
+    expect(visibleBrowserSession({ id: 'a', blank: false }, [])).toBe(true)
   })
 })

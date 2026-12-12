@@ -27,7 +27,7 @@ type Request = AppStore['workspaceBrowser']
 type Project = {
   id: string
   name: string
-  count: number
+
   canOpen: boolean
   canPin: boolean
   isChildFolder: boolean
@@ -110,7 +110,7 @@ export function WorkspaceBrowserGroups(props: {
             .map((row) => ({
               id: String(row.id),
               name: String(row.name),
-              count: typeof row.count === 'number' ? row.count : 0,
+
               canOpen: row.canOpen === true,
               canPin: row.canPin === true,
               isChildFolder: row.isChildFolder === true,
@@ -396,7 +396,7 @@ export function WorkspaceBrowserGroups(props: {
                     </span>
                   ) : null}
                 </span>
-                <small>{project.count}</small>
+                {matches && <small>{matches.length}</small>}
               </button>
               {project.canPin ? (
                 <button

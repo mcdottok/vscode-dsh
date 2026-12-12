@@ -1,4 +1,4 @@
-import type { WorkspaceSummary } from '@dsh-vscode/domain'
+import type { SessionSummary } from '@dsh-vscode/domain'
 
 /** VS Code configuration key holding the user's Session-id filter. */
 export const SESSION_FILTER_NAMESPACE = 'dsh.sessions'
@@ -41,13 +41,9 @@ export function isFilteredSessionId(id: string, filters: readonly string[]): boo
   return filters.some((fragment) => normalized.includes(fragment))
 }
 
-/** Group counts follow the same visibility rule as the rows loaded on demand. */
-export function visibleSessionCount(
-  workspace: Pick<WorkspaceSummary, 'sessionCount' | 'sessionIds'>,
+export function visibleBrowserSession(
+  item: Pick<SessionSummary, 'id' | 'origin' | 'blank'>,
   filters: readonly string[],
-): number {
-  const { sessionIds } = workspace
-  return sessionIds === undefined
-    ? workspace.sessionCount
-    : sessionIds.filter((id) => !isFilteredSessionId(id, filters)).length
+): boolean {
+  return !item.blank && item.origin !== 'subagent' && !isFilteredSessionId(item.id, filters)
 }
