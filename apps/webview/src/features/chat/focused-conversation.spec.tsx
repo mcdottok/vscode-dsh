@@ -214,7 +214,34 @@ describe('focused conversation interactions', () => {
     expect(screen.queryByText(/^Took /u)).toBeNull()
   })
 
+  for (const mode of ['compact', 'standard', 'detailed', 'verbose'] as const) {
+    for (const level of ['folded', 'summary', 'detailed'] as const) {
+      it('respects ' + level + ' reasoning with ' + mode + ' tools', () => {
+        if (level !== 'summary') localStorage.setItem('dsh-webview-reasoning', level)
+        const source: TimelineNode[] = [
+          {
+            kind: 'assistant-message',
+            id: 'live',
+            turn: 1,
+            markdown: '',
+            streaming: true,
+            reasoning: { markdown: 'Checking logs', streaming: true },
+          },
+        ]
+        const view = render(session(mode, source))
+        const toggle = view.container.querySelector('button.dsh-focused-turn__summary')!
+        expect(toggle.getAttribute('aria-expanded')).toBe(String(level !== 'folded'))
+        if (level === 'folded') fireEvent.click(toggle)
+        const inner = view.container.querySelector('.dsh-timeline__reasoning-toggle')!
+        expect(inner.getAttribute('aria-expanded')).toBe(String(level === 'detailed'))
+        fireEvent.click(inner)
+        view.rerender(session(mode, [...source]))
+        expect(inner.getAttribute('aria-expanded')).toBe(String(level !== 'detailed'))
+      })
+    }
+  }
   it('keeps the live work log folded behind its newest reasoning until the reader opens it', () => {
+    localStorage.setItem('dsh-webview-reasoning', 'folded')
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
       this: HTMLElement,
     ): number {
@@ -337,6 +364,7 @@ describe('focused conversation interactions', () => {
   it.each([false, true])(
     'follows streaming reasoning after the reader returns to the bottom (ResizeObserver: %s)',
     async (observesSize) => {
+      localStorage.setItem('dsh-webview-reasoning', 'folded')
       vi.stubGlobal('matchMedia', () => ({ matches: true }))
       let height = 500
       let resizeContent: (() => void) | undefined
@@ -473,6 +501,7 @@ describe('focused conversation interactions', () => {
     },
   )
   it('presents one disclosure for the whole continuous process and toggles it', () => {
+    localStorage.setItem('dsh-webview-reasoning', 'folded')
     const source: TimelineNode[] = Array.from({ length: 55 }, (_, index) => ({
       kind: 'assistant-message',
       id: `continuous-${index}`,
@@ -520,6 +549,7 @@ describe('focused conversation interactions', () => {
     expect(screen.getByText('Progress item 54')).toBeTruthy()
   })
   it('mounts only the latest window of a long running process', () => {
+    localStorage.setItem('dsh-webview-reasoning', 'folded')
     const source: TimelineNode[] = Array.from({ length: 200 }, (_, index) => ({
       kind: 'assistant-message',
       id: `running-${index}`,
@@ -543,6 +573,7 @@ describe('focused conversation interactions', () => {
     expect(screen.queryByText('Running step 79')).toBeNull()
   })
   it('retains the reader close choice on updates and reopens the same process', () => {
+    localStorage.setItem('dsh-webview-reasoning', 'folded')
     const live = nodes
       .slice(0, -1)
       .map((node) => (node.kind === 'assistant-message' ? { ...node, turnCompleted: false } : node))
@@ -901,6 +932,7 @@ describe('focused conversation interactions', () => {
   })
 
   it('folds the live tail, interrupted history and verbose history behind one summary', () => {
+    localStorage.setItem('dsh-webview-reasoning', 'folded')
     const active = render(
       session(
         'standard',

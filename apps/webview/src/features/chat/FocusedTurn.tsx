@@ -1,3 +1,4 @@
+import { useConversationLayout } from '../../app/ConversationLayoutProvider.js'
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { DisclosureChevron, ToolGroupIcon } from '@dsh-vscode/ui'
 import {
@@ -212,11 +213,11 @@ function FocusedProcess(props: {
     ) &&
     !context.expandedDetails.has(revealDismissedId)
   const collapsedId = `${processId}:collapsed`
-  // Even the active tail starts folded: its summary reports the sentence the run
-  // is producing, so the reader follows progress without the work log pouring
-  // into the page. Every settled run folds behind the same summary.
+  const level = useConversationLayout()?.reasoning
   const open =
-    revealed || (!context.expandedDetails.has(collapsedId) && context.expandedDetails.has(processId))
+    revealed ||
+    (!context.expandedDetails.has(collapsedId) &&
+      (context.expandedDetails.has(processId) || (live && level !== 'folded')))
   const reasoningPreview = useMemo(() => (live ? liveReasoningPreview(members) : ''), [live, members])
   const followLiveWork = open && live && context.running && !revealed
   const lastWork = members.at(-1)?.node

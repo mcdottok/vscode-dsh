@@ -1,3 +1,5 @@
+import { useConversationLayout } from '../../app/ConversationLayoutProvider.js'
+import { reasoningLevels } from '../../app/conversation-layout.js'
 import type { Dispatch, ReactElement, SetStateAction } from 'react'
 import type { ExtensionSettingsSummary } from '@dsh-vscode/domain'
 import { SettingCard, SettingRow } from '../../components/common/SettingCard.js'
@@ -94,6 +96,7 @@ export function GeneralSettingsTab(input: GeneralSettingsTabProps): ReactElement
     keyboardShortcutsError,
     openRecentUpdates,
   } = input
+  const preference = useConversationLayout()
   return (
     <div
       className="dsh-settings__body"
@@ -164,6 +167,52 @@ export function GeneralSettingsTab(input: GeneralSettingsTabProps): ReactElement
             </div>
           }
         />
+        {preference && (
+          <SettingRow
+            title={t('settings.conversationLayout.label')}
+            control={
+              <div
+                role="group"
+                className="dsh-settings__segment"
+                aria-label={t('settings.conversationLayout.label')}
+              >
+                <SegmentThumb activeKey={preference.layout} />
+                {(['focused', 'classic'] as const).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    aria-pressed={option === preference.layout}
+                    className={`dsh-settings__segment-item${option === preference.layout ? ' dsh-settings__segment-item--active' : ''}`}
+                    onClick={() => preference.setLayout(option)}
+                  >
+                    {t(`settings.conversationLayout.${option}`)}
+                  </button>
+                ))}
+              </div>
+            }
+          />
+        )}
+        {preference?.layout === 'focused' && (
+          <SettingRow
+            title={t('settings.reasoning.label')}
+            control={
+              <div role="group" className="dsh-settings__segment" aria-label={t('settings.reasoning.label')}>
+                <SegmentThumb activeKey={preference.reasoning} />
+                {reasoningLevels.map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    aria-pressed={option === preference.reasoning}
+                    className={`dsh-settings__segment-item${option === preference.reasoning ? ' dsh-settings__segment-item--active' : ''}`}
+                    onClick={() => preference.setReasoning(option)}
+                  >
+                    {t(`settings.reasoning.${option}`)}
+                  </button>
+                ))}
+              </div>
+            }
+          />
+        )}{' '}
         <SettingRow
           title={t('settings.conversationFontSize')}
           control={renderFontSizeControl(props.conversationFontSize, props.onConversationFontSizeChange, t)}

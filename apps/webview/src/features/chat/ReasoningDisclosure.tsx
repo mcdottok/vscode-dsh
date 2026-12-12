@@ -16,6 +16,7 @@ export interface ReasoningDisclosureProps {
   readonly quoteSource?: boolean
   /** Compact transcript mode hides settled previews while keeping details inspectable. */
   readonly hideSettledPreview?: boolean
+  readonly collapsed?: boolean
   readonly expanded: boolean
   readonly onExpandedChange: (expanded: boolean) => void
   readonly translate: Translate
@@ -30,7 +31,9 @@ export interface ReasoningDisclosureProps {
 export const ReasoningDisclosure = memo(function ReasoningDisclosure(
   props: ReasoningDisclosureProps,
 ): ReactElement | null {
-  const focused = useConversationLayout()?.layout === 'focused'
+  const preference = useConversationLayout()
+  const focused = preference?.layout === 'focused'
+  const expanded = props.expanded || (focused && preference.reasoning === 'detailed' && !props.collapsed)
   const content = props.markdown.trim()
   if (content === '') return null
 
@@ -38,34 +41,32 @@ export const ReasoningDisclosure = memo(function ReasoningDisclosure(
     ? focusedReasoningSummary(props.markdown, props.streaming)
     : latestReasoningLines(content)
   const contentId = `${props.id}:content`
-  const showPreview = props.expanded || (props.streaming && preview !== '')
+  const showPreview = expanded || (props.streaming && preview !== '')
   const showCollapsedPreview = preview !== '' && (!props.hideSettledPreview || props.streaming)
-  const chevron = <DisclosureChevron expanded={props.expanded} />
+  const chevron = <DisclosureChevron expanded={expanded} />
 
   return (
     <section
-      className={`dsh-timeline__reasoning-preview${props.expanded ? ' dsh-timeline__reasoning-preview--expanded' : ''}`}
+      className={`dsh-timeline__reasoning-preview${expanded ? ' dsh-timeline__reasoning-preview--expanded' : ''}`}
       // Deliberately not a live region. Reasoning streams token by token and the
       // preview is rebuilt from the markdown on every render, so a region here
       // queues an announcement per token and buries the answer the user is
       // waiting for. The Timeline already carries one constant sr-only
       // announcement for a streaming turn, which is the signal that matters.
       data-reasoning-id={props.id}
-      data-open={props.expanded}
+      data-open={expanded}
     >
       <button
         className="dsh-timeline__reasoning-toggle"
         type="button"
-        aria-expanded={props.expanded}
+        aria-expanded={expanded}
         aria-controls={contentId}
         aria-label={
-          props.expanded
-            ? props.translate('timeline.hideReasoning')
-            : props.translate('timeline.showReasoning')
+          expanded ? props.translate('timeline.hideReasoning') : props.translate('timeline.showReasoning')
         }
         onClick={(event) => {
           preserveDisclosurePosition(event.currentTarget)
-          props.onExpandedChange(!props.expanded)
+          props.onExpandedChange(!expanded)
         }}
       >
         <span
@@ -77,7 +78,7 @@ export const ReasoningDisclosure = memo(function ReasoningDisclosure(
         <span className="dsh-timeline__reasoning-heading">
           <strong>{props.translate('timeline.thinking')}</strong>
           {focused ? chevron : null}
-          {!props.expanded && showCollapsedPreview ? (
+          {!expanded && showCollapsedPreview ? (
             <ContentFlow as="span" variant="truncate" className="dsh-timeline__reasoning-summary">
               {preview.replace(/\s+/gu, ' ')}
             </ContentFlow>
@@ -85,20 +86,20 @@ export const ReasoningDisclosure = memo(function ReasoningDisclosure(
         </span>
         {focused ? null : chevron}
       </button>
-      <AnimatedDisclosure id={contentId} open={props.expanded} keepClosedContent>
+      <AnimatedDisclosure id={contentId} open={expanded} keepClosedContent>
         <ContentFlow
           as="div"
           variant="preserve-breaks"
           className="dsh-timeline__reasoning-preview-content"
-          data-quote-source={props.expanded && !props.streaming && props.quoteSource ? '' : undefined}
-          aria-hidden={!props.expanded}
+          data-quote-source={expanded && !props.streaming && props.quoteSource ? '' : undefined}
+          aria-hidden={!expanded}
         >
           {focused ? (
-            props.expanded ? (
+            expanded ? (
               <MarkdownContent markdown={content} streaming={props.streaming} onOpenLink={props.onOpenLink} />
             ) : null
           ) : showPreview ? (
-            props.expanded ? (
+            expanded ? (
               content
             ) : (
               preview

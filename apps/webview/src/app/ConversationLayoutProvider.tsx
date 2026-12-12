@@ -11,11 +11,16 @@ import {
 } from 'react'
 import {
   readConversationLayout,
+  readReasoningLevel,
+  rememberReasoningLevel,
+  type ReasoningLevel,
   rememberConversationLayout,
   type ConversationLayout,
 } from './conversation-layout.js'
 
 interface LayoutPreference {
+  readonly reasoning: ReasoningLevel
+  readonly setReasoning: (level: ReasoningLevel) => void
   readonly layout: ConversationLayout
   readonly setLayout: (layout: ConversationLayout) => void
   readonly beforeChange: (listener: (layout: ConversationLayout) => void) => () => void
@@ -53,7 +58,15 @@ export function ConversationLayoutProvider(props: {
     rememberConversationLayout(next)
     updateLayout(next)
   }, [])
-  const value = useMemo(() => ({ layout, setLayout, beforeChange }), [layout, setLayout, beforeChange])
+  const [reasoning, updateReasoning] = useState(readReasoningLevel)
+  const setReasoning = useCallback((level: ReasoningLevel): void => {
+    rememberReasoningLevel(level)
+    updateReasoning(level)
+  }, [])
+  const value = useMemo(
+    () => ({ reasoning, setReasoning, layout, setLayout, beforeChange }),
+    [reasoning, setReasoning, layout, setLayout, beforeChange],
+  )
   return <LayoutContext.Provider value={value}>{props.children}</LayoutContext.Provider>
 }
 

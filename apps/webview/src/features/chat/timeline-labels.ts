@@ -43,6 +43,10 @@ export function reasoningExpandedChange(
   const callback = (nextExpanded: boolean): void => {
     setExpanded((current) => {
       const next = new Set(current)
+      if (id.startsWith('reasoning:')) {
+        if (nextExpanded) next.delete('closed:' + id)
+        else next.add('closed:' + id)
+      }
       if (nextExpanded) next.add(id)
       else next.delete(id)
       return next

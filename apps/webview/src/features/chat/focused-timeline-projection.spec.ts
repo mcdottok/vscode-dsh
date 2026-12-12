@@ -53,7 +53,7 @@ describe('focused Turn presentation', () => {
     const empty = { ...message('a', 1, false), markdown: '' }
     for (const reply of [
       empty,
-      { ...empty, interrupted: true, streaming: false },
+      { ...empty, interrupted: true as const, streaming: false },
       message('a', 1, false),
       message('a', 1),
     ]) {

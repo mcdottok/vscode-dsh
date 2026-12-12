@@ -17,7 +17,7 @@ import { isInjectedUserTimelineNode, isTaskNotice } from './timeline-user-text-f
 import { ReasoningDisclosure } from './ReasoningDisclosure.js'
 import { ToolCallCollection, type ToolTimelineNode } from './ToolCallCollection.js'
 import { FocusedToolActivity } from './FocusedToolActivity.js'
-import { focusedPresentationPolicy } from './focused-presentation-policy.js'
+
 import { TodoItems } from '../goals/TodoList.js'
 import { WorkflowRunCard } from '../workflows/WorkflowDrawer.js'
 import { Icon } from '../../ui/Icon.js'
@@ -662,11 +662,8 @@ function renderAssistantMessage(
             markdown={node.reasoning.markdown}
             streaming={node.reasoning.streaming}
             quoteSource={node.interrupted !== true}
-            hideSettledPreview={
-              focused
-                ? !focusedPresentationPolicy(transcriptView).settledReasoningPreview
-                : transcriptView === 'compact'
-            }
+            hideSettledPreview={!focused && transcriptView === 'compact'}
+            collapsed={context.expandedDetails.has(`closed:reasoning:${node.id}`)}
             expanded={context.expandedDetails.has(`reasoning:${node.id}`)}
             onExpandedChange={reasoningExpandedChange(context.setExpandedDetails, `reasoning:${node.id}`)}
             translate={t}
@@ -723,11 +720,8 @@ function renderAssistantBlocks(
             markdown={block.markdown}
             streaming={block.streaming}
             quoteSource={node.interrupted !== true}
-            hideSettledPreview={
-              focused
-                ? !focusedPresentationPolicy(transcriptView).settledReasoningPreview
-                : transcriptView === 'compact'
-            }
+            hideSettledPreview={!focused && transcriptView === 'compact'}
+            collapsed={expanded.has(`closed:reasoning:${node.id}:${block.id}`)}
             expanded={expanded.has(`reasoning:${node.id}:${block.id}`)}
             onExpandedChange={reasoningExpandedChange(setExpanded, `reasoning:${node.id}:${block.id}`)}
             translate={t}

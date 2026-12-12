@@ -31,3 +31,22 @@ export function rememberConversationLayout(value: ConversationLayout, storage = 
     // Restricted browser storage must not prevent a live layout change.
   }
 }
+
+export const reasoningLevels = ['folded', 'summary', 'detailed'] as const
+export type ReasoningLevel = (typeof reasoningLevels)[number]
+const reasoningKey = 'dsh-webview-reasoning'
+export function readReasoningLevel(): ReasoningLevel {
+  try {
+    const saved = browserStorage()?.getItem(reasoningKey)
+    return reasoningLevels.find((level) => level === saved) ?? 'summary'
+  } catch {
+    return 'summary'
+  }
+}
+export function rememberReasoningLevel(level: ReasoningLevel): void {
+  try {
+    browserStorage()?.setItem(reasoningKey, level)
+  } catch {
+    /* Storage may be restricted. */
+  }
+}

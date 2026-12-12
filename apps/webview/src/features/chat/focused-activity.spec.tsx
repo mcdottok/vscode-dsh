@@ -144,6 +144,7 @@ describe('quiet process summaries', () => {
   })
 
   it('folds an unclosed turn until the reader opens it and keeps structured history folded', () => {
+    localStorage.setItem('dsh-webview-reasoning', 'folded')
     const source = [call('incomplete'), { ...answer, turnCompleted: false }]
     const view = render(conversation(source))
     // An unclosed Turn also starts folded: only its summary is on the page.
