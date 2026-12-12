@@ -1,17 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { ReactElement } from 'react'
-import { ConversationLayoutProvider, useConversationLayout } from './ConversationLayoutProvider.js'
-
-function LayoutChoice(): ReactElement {
-  const preference = useConversationLayout()
-  return (
-    <button type="button" onClick={() => preference?.setLayout('classic')}>
-      Classic
-    </button>
-  )
-}
+import { ConversationLayoutProvider } from './ConversationLayoutProvider.js'
 
 afterEach(() => {
   cleanup()
@@ -22,15 +12,13 @@ afterEach(() => {
 describe('conversation layout for portalled surfaces', () => {
   it.each([undefined, 'classic'])('restores the prior root preference %s after disposal', (previous) => {
     if (previous !== undefined) document.documentElement.dataset.dshConversationLayout = previous
+    localStorage.setItem('dsh-webview-conversation-layout', 'classic')
     const view = render(
-      <ConversationLayoutProvider initialLayout="focused">
-        <LayoutChoice />
+      <ConversationLayoutProvider>
+        <div />
       </ConversationLayoutProvider>,
     )
     expect(document.documentElement.dataset.dshConversationLayout).toBe('focused')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Classic' }))
-    expect(document.documentElement.dataset.dshConversationLayout).toBe('classic')
 
     view.unmount()
     expect(document.documentElement.dataset.dshConversationLayout).toBe(previous)

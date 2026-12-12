@@ -49,7 +49,6 @@ import {
 } from './focused-timeline-projection.js'
 import { useTranscriptCopyFallback } from './useTranscriptCopyFallback.js'
 import { useConversationLayout } from '../../app/ConversationLayoutProvider.js'
-import type { ConversationLayout } from '../../app/conversation-layout.js'
 import { useInitialHistoryFill } from './useInitialHistoryFill.js'
 import { SelectionQuoteAction } from './SelectionQuoteAction.js'
 import { ConversationTimelineNavigation } from './ConversationTimelineNavigation.js'
@@ -128,12 +127,6 @@ export const Timeline = memo(function Timeline(props: TimelineProps): ReactEleme
   const { t } = useI18n()
   const layoutPreference = useConversationLayout()
   const conversationLayout = layoutPreference?.layout ?? 'classic'
-  const [layoutAnchor, setLayoutAnchor] = useState<{
-    readonly layout: ConversationLayout
-    readonly sessionId: string
-    readonly nodeId: string
-    readonly scroll: ScrollAnchor
-  }>()
   const focusedProjector = useMemo(() => createFocusedTimelineProjector(), [])
   const prependAnchorRef = useRef<ScrollAnchor | undefined>(undefined)
   const [historyAnchor, setHistoryAnchor] = useState<{ sessionId: string; sourceId: string }>()
@@ -540,17 +533,12 @@ export const Timeline = memo(function Timeline(props: TimelineProps): ReactEleme
     setNavigationTarget(undefined)
   const revealConversationMessage = useCallback(
     (nodeId: string): void => {
-      setLayoutAnchor(undefined)
       prependAnchorRef.current = undefined
       setHistoryAnchorSourceId(undefined)
       setNavigationTarget({ key: navigationSessionKey, nodeId })
     },
     [navigationSessionKey, setHistoryAnchorSourceId],
   )
-  const anchorIndex =
-    layoutAnchor?.layout === conversationLayout && layoutAnchor.sessionId === props.sessionId
-      ? displayNodes.findIndex((node) => presentedSourceNodeIds(node).includes(layoutAnchor.nodeId))
-      : -1
   const historyAnchorIndex =
     historyAnchorSourceId === undefined
       ? -1
@@ -562,14 +550,11 @@ export const Timeline = memo(function Timeline(props: TimelineProps): ReactEleme
     if (navigationIndex >= 0) return navigationIndex
     return historyAnchorIndex >= 0
       ? historyAnchorIndex
-      : anchorIndex >= 0
-        ? anchorIndex
-        : // Measure the actual tail while following it. An estimated final row
-          // can grow after an explicit jump and leave the latest answer offscreen.
-          (getFocusedTimelineIndex() ??
+      : // Measure the actual tail while following it. An estimated final row
+        // can grow after an explicit jump and leave the latest answer offscreen.
+        (getFocusedTimelineIndex() ??
           (revealIndex >= 0 ? revealIndex : isPinnedToBottom ? displayNodes.length - 1 : undefined))
   }, [
-    anchorIndex,
     historyAnchorIndex,
     displayNodes.length,
     getFocusedTimelineIndex,
@@ -664,82 +649,6 @@ export const Timeline = memo(function Timeline(props: TimelineProps): ReactEleme
     remeasureItem,
     scheduleScrollToLatest,
     virtualizedReady,
-  ])
-  const beforeLayoutChange = layoutPreference?.beforeChange
-  useLayoutEffect(
-    () =>
-      beforeLayoutChange?.((next) => {
-        const timeline = scrollRef.current
-        if (next === conversationLayout || isPinnedToBottom || timeline === null) return
-        const viewport = timeline.getBoundingClientRect()
-        const rows = Array.from(timeline.querySelectorAll<HTMLElement>('.dsh-timeline__row'))
-        const row =
-          rows.find((element) => {
-            const bounds = element.getBoundingClientRect()
-            return bounds.top >= viewport.top && bounds.top < viewport.bottom
-          }) ?? rows.find((element) => element.getBoundingClientRect().bottom > viewport.top)
-        const node = row === undefined ? undefined : displayNodes[Number(row.dataset.index)]
-        if (node === undefined || row === undefined) return
-        const nodeId =
-          node.kind === 'focused-turn'
-            ? (node.answer?.id ?? node.sourceIds[0])
-            : presentedSourceNodeIds(node)[0]
-        if (nodeId === undefined) return
-        const scroll = captureScrollAnchor(row)
-        if (scroll === undefined) return
-        setLayoutAnchor({
-          layout: next,
-          sessionId: props.sessionId,
-          nodeId,
-          scroll,
-        })
-      }),
-    [
-      beforeLayoutChange,
-      captureScrollAnchor,
-      conversationLayout,
-      displayNodes,
-      isPinnedToBottom,
-      props.sessionId,
-      scrollRef,
-    ],
-  )
-  useLayoutEffect(() => {
-    if (layoutAnchor === undefined || anchorIndex < 0 || (virtualized.enabled && !virtualized.ready)) return
-    const timeline = scrollRef.current
-    if (timeline === null) return
-    const correct = (): boolean => {
-      if (!isScrollAnchorCurrent(layoutAnchor.scroll)) return false
-      const row = Array.from(timeline.querySelectorAll<HTMLElement>('.dsh-timeline__row')).find(
-        (element) => Number(element.dataset.index) === anchorIndex,
-      )
-      return row === undefined || restoreScrollAnchor(layoutAnchor.scroll, row)
-    }
-    const release = (): void => {
-      setLayoutAnchor((current) => (current === layoutAnchor ? undefined : current))
-    }
-    if (!correct()) {
-      release()
-      return
-    }
-    // The virtualizer refines row heights after commit. Pin the original source
-    // until that measurement has settled, then release it without stealing focus.
-    let frame: number
-    let remaining = 8
-    const settle = (): void => {
-      if (correct() && --remaining > 0) frame = window.requestAnimationFrame(settle)
-      else release()
-    }
-    frame = window.requestAnimationFrame(settle)
-    return () => window.cancelAnimationFrame(frame)
-  }, [
-    anchorIndex,
-    isScrollAnchorCurrent,
-    layoutAnchor,
-    scrollRef,
-    restoreScrollAnchor,
-    virtualized.enabled,
-    virtualized.ready,
   ])
   const revealedRequest = useRef<string | undefined>(undefined)
   useLayoutEffect(() => {
@@ -1159,7 +1068,6 @@ export const Timeline = memo(function Timeline(props: TimelineProps): ReactEleme
         <ScrollToLatestButton
           label={t('timeline.jump')}
           onClick={() => {
-            setLayoutAnchor(undefined)
             prependAnchorRef.current = undefined
             setHistoryAnchorSourceId(undefined)
             userScrollToLatest()

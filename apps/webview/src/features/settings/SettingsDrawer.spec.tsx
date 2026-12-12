@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { ConversationLayoutProvider } from '../../app/ConversationLayoutProvider.js'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -466,6 +467,29 @@ describe('SettingsDrawer', () => {
     expect(document.activeElement).toBe(models)
     fireEvent.keyDown(models, { key: 'ArrowLeft' })
     expect(document.activeElement).toBe(general)
+  })
+
+  it('shows only reasoning levels even with a saved classic layout', async () => {
+    localStorage.setItem('dsh-webview-conversation-layout', 'classic')
+    try {
+      const view = render(<ConversationLayoutProvider>{drawerElement()}</ConversationLayoutProvider>)
+      const levels = within(await screen.findByRole('group', { name: 'Reasoning' }))
+      expect(screen.queryByText('Conversation layout')).toBeNull()
+      expect(levels.getAllByRole('button').map((button) => button.textContent)).toEqual([
+        'Folded',
+        'Summary',
+        'Detailed',
+      ])
+      fireEvent.click(levels.getByRole('button', { name: 'Detailed' }))
+      view.unmount()
+      render(<ConversationLayoutProvider>{drawerElement()}</ConversationLayoutProvider>)
+      expect((await screen.findByRole('button', { name: 'Detailed' })).getAttribute('aria-pressed')).toBe(
+        'true',
+      )
+    } finally {
+      localStorage.removeItem('dsh-webview-conversation-layout')
+      localStorage.removeItem('dsh-webview-reasoning')
+    }
   })
 
   it('opens VS Code keyboard shortcuts from General settings', async () => {

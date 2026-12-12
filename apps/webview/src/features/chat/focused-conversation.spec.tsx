@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BackendEvent } from '@dsh-vscode/domain'
 import { reduceTimelineBatch, type TimelineNode } from '@dsh-vscode/timeline'
 import { ConversationLayoutProvider } from '../../app/ConversationLayoutProvider.js'
-import { ConversationLayoutControl } from '../../app/ConversationLayoutControl.js'
 import { I18nProvider } from '../../i18n.js'
 import { Timeline } from './Timeline.js'
 import { FocusedToolActivity } from './FocusedToolActivity.js'
@@ -58,7 +57,6 @@ function session(
 ): ReactElement {
   return (
     <ConversationLayoutProvider initialLayout="focused">
-      <ConversationLayoutControl />
       <Timeline
         sessionId="fixture"
         nodes={source}
@@ -911,24 +909,6 @@ describe('focused conversation interactions', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Branch into a new conversation' }))
     expect(branch).toHaveBeenCalledWith(44)
-  })
-
-  it('preserves classic rendering and persists the switch across remounts', () => {
-    const view = render(session())
-    fireEvent.click(screen.getByRole('button', { name: /Conversation layout:/ }))
-    fireEvent.click(screen.getByRole('option', { name: 'Classic' }))
-    expect(screen.getByText('I am examining the implementation')).toBeDefined()
-    expect(view.container.querySelector('.dsh-timeline')?.getAttribute('data-conversation-layout')).toBe(
-      'classic',
-    )
-    expect(screen.queryByText('Tools used: 1')).toBeNull()
-    view.unmount()
-    render(
-      <ConversationLayoutProvider>
-        <ConversationLayoutControl />
-      </ConversationLayoutProvider>,
-    )
-    expect(screen.getByRole('button', { name: 'Conversation layout: Classic' })).toBeDefined()
   })
 
   it('folds the live tail, interrupted history and verbose history behind one summary', () => {

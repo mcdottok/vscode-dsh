@@ -169,31 +169,6 @@ export function GeneralSettingsTab(input: GeneralSettingsTabProps): ReactElement
         />
         {preference && (
           <SettingRow
-            title={t('settings.conversationLayout.label')}
-            control={
-              <div
-                role="group"
-                className="dsh-settings__segment"
-                aria-label={t('settings.conversationLayout.label')}
-              >
-                <SegmentThumb activeKey={preference.layout} />
-                {(['focused', 'classic'] as const).map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    aria-pressed={option === preference.layout}
-                    className={`dsh-settings__segment-item${option === preference.layout ? ' dsh-settings__segment-item--active' : ''}`}
-                    onClick={() => preference.setLayout(option)}
-                  >
-                    {t(`settings.conversationLayout.${option}`)}
-                  </button>
-                ))}
-              </div>
-            }
-          />
-        )}
-        {preference?.layout === 'focused' && (
-          <SettingRow
             title={t('settings.reasoning.label')}
             control={
               <div role="group" className="dsh-settings__segment" aria-label={t('settings.reasoning.label')}>
@@ -212,7 +187,7 @@ export function GeneralSettingsTab(input: GeneralSettingsTabProps): ReactElement
               </div>
             }
           />
-        )}{' '}
+        )}
         <SettingRow
           title={t('settings.conversationFontSize')}
           control={renderFontSizeControl(props.conversationFontSize, props.onConversationFontSizeChange, t)}
