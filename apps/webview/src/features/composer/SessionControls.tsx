@@ -108,7 +108,7 @@ export const SessionControls = memo(function SessionControls(props: SessionContr
         : []),
       ...availablePresets.map((preset) => ({
         value: preset.id,
-        label: formatPresetLabel(preset.id, preset.name, t),
+        label: presetLabel(preset, t),
       })),
     ],
     [availablePresets, props.configuration.preset, selectedPreset, t],
@@ -117,7 +117,7 @@ export const SessionControls = memo(function SessionControls(props: SessionContr
     () =>
       selectedPreset === undefined
         ? formatPresetLabel(props.configuration.preset, undefined, t)
-        : formatPresetLabel(selectedPreset.id, selectedPreset.name, t),
+        : presetLabel(selectedPreset, t),
     [props.configuration.preset, selectedPreset, t],
   )
   // Permission ids belong to the connected DSH composition. Preserve the
@@ -363,6 +363,11 @@ export const SessionControls = memo(function SessionControls(props: SessionContr
     </div>
   )
 })
+
+function presetLabel(preset: AgentPresetDescriptor, t: Translate): string {
+  if (preset.id === 'chat' && preset.trust === 'system') return t('presets.builtin.chat.name')
+  return formatPresetLabel(preset.id, preset.name, t)
+}
 
 export function formatPresetLabel(id: string, name: string | undefined, t: Translate = (key) => key): string {
   const translationKey = presetTranslationKey(id, name)

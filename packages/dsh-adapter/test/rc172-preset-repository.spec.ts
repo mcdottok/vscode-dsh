@@ -44,6 +44,22 @@ function recordingTransport(responses: readonly unknown[]): {
   return { transport, calls }
 }
 
+it('recognizes unnamed chat only in registries that ship it, for both list and read', async () => {
+  for (const [extra, name, trust] of [
+    [[], undefined, 'user'],
+    [['chat'], undefined, 'system'],
+    [['chat'], 'My chat', 'user'],
+  ] as const) {
+    const { transport } = recordingTransport([
+      { ok: true, value: { presets: [{ id: 'chat', isDefault: false, name }] } },
+      { ok: true, value: { agentPreset: 'chat', content: 'plugins: []', name } },
+    ])
+    const repository = new Rc172PresetRepository(transport, extra)
+    expect((await repository.list()).presets[0]?.trust).toBe(trust)
+    expect((await repository.read('chat')).trust).toBe(trust)
+  }
+})
+
 describe('DSH 0.1.7-rc.2 Agent Preset Remote contract', () => {
   it('projects the `{ presets }` roster and classifies shipped and custom presets', async () => {
     const { transport, calls } = recordingTransport([

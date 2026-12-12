@@ -17,7 +17,10 @@ const LIST_AGENT_PRESETS = 'agentPresets/list'
 
 /** DSH 0.1.7-rc.2's registry-backed preset surface. */
 export class Rc172PresetRepository implements PresetRepository {
-  public constructor(private readonly transport: DshTransport) {}
+  public constructor(
+    private readonly transport: DshTransport,
+    private readonly additionalBuiltIns: readonly string[] = [],
+  ) {}
 
   public async list(signal?: AbortSignal): Promise<AgentPresetRoster> {
     try {
@@ -29,7 +32,7 @@ export class Rc172PresetRepository implements PresetRepository {
       if (!Array.isArray(record.presets)) throw malformedPresetResponse('roster')
 
       return {
-        presets: record.presets.map(presetDescriptor),
+        presets: record.presets.map((value) => presetDescriptor(value, this.additionalBuiltIns)),
         authorable: false,
         canOpenPresetLocation: false,
         canRemoveUserPresets: false,
@@ -69,7 +72,7 @@ export class Rc172PresetRepository implements PresetRepository {
 
     return {
       id: record.agentPreset,
-      trust: presetTrust(record.agentPreset, record.name),
+      trust: presetTrust(record.agentPreset, record.name, this.additionalBuiltIns),
       content: record.content,
       ...(record.name === undefined ? {} : { name: record.name }),
       ...(record.description === undefined ? {} : { description: record.description }),
@@ -91,7 +94,7 @@ export class Rc172PresetRepository implements PresetRepository {
   }
 }
 
-function presetDescriptor(value: unknown): AgentPresetDescriptor {
+function presetDescriptor(value: unknown, additionalBuiltIns: readonly string[]): AgentPresetDescriptor {
   const record = requiredRecord(value, 'roster entry')
   if (
     !isNonEmptyString(record.id) ||
@@ -104,7 +107,7 @@ function presetDescriptor(value: unknown): AgentPresetDescriptor {
 
   return {
     id: record.id,
-    trust: presetTrust(record.id, record.name),
+    trust: presetTrust(record.id, record.name, additionalBuiltIns),
     isDefault: record.isDefault,
     ...(record.name === undefined ? {} : { name: record.name }),
     ...(record.description === undefined ? {} : { description: record.description }),
@@ -112,8 +115,10 @@ function presetDescriptor(value: unknown): AgentPresetDescriptor {
   }
 }
 
-function presetTrust(id: string, name: unknown): 'system' | 'user' {
-  return name === undefined && RC172_BUILT_IN_PRESET_IDS.has(id) ? 'system' : 'user'
+function presetTrust(id: string, name: unknown, additionalBuiltIns: readonly string[]): 'system' | 'user' {
+  return name === undefined && (RC172_BUILT_IN_PRESET_IDS.has(id) || additionalBuiltIns.includes(id))
+    ? 'system'
+    : 'user'
 }
 
 function isOptionalRegistryUnavailable(error: unknown): boolean {

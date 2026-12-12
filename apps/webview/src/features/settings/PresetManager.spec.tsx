@@ -73,7 +73,7 @@ describe('PresetManager roster', () => {
     expect(screen.getByText('missing agent.cordis.yml')).toBeDefined()
   })
 
-  it('localizes rc.2 built-in modes when the Remote roster omits names and descriptions', async () => {
+  it('localizes built-in modes when the Remote roster omits names and descriptions', async () => {
     renderManager({
       onLoadRoster: vi.fn().mockResolvedValue({
         authorable: false,
@@ -81,6 +81,7 @@ describe('PresetManager roster', () => {
         defaultSettingPath: 'agent-preset-registry.selectedDefault',
         presets: [
           { id: 'standard', trust: 'system', isDefault: true },
+          { id: 'chat', trust: 'system', isDefault: false },
           { id: 'ptc', trust: 'system', isDefault: false },
           { id: 'minimal', trust: 'system', isDefault: false },
           { id: 'cordis', trust: 'system', isDefault: false },
@@ -89,6 +90,7 @@ describe('PresetManager roster', () => {
     })
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'In use: Standard' })).toBeDefined())
+    expect(screen.getByRole('button', { name: 'Set as default: Chat' })).toBeDefined()
     expect(screen.getByRole('button', { name: 'Set as default: PTC' })).toBeDefined()
     expect(screen.getByRole('button', { name: 'Set as default: Minimal' })).toBeDefined()
     expect(screen.getByRole('button', { name: 'Set as default: Creator' })).toBeDefined()
@@ -96,6 +98,11 @@ describe('PresetManager roster', () => {
       screen.getByText('For most code, file, and research tasks. Agent uses tools as needed.'),
     ).toBeDefined()
     expect(screen.queryByText('No description')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Mode details: Chat' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Chat · guide' })
+    expect(within(dialog).getByText(/Chat can search the web/)).toBeDefined()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'How to use' }))
+    expect(within(dialog).getByText(/Summarize this article/)).toBeDefined()
   })
 
   it('hides unsupported RC2 user-preset management actions but keeps selection and composition reads', async () => {
