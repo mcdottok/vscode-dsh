@@ -8,17 +8,23 @@ export function sessionBelongsToWorkspaces(
   workspaces: readonly WorkspaceSummary[],
   folders: readonly vscode.WorkspaceFolder[] = [],
 ): boolean {
+  if (session.workspaceId !== '')
+    return workspaces.some(
+      (workspace) =>
+        workspace.id === session.workspaceId &&
+        (workspace.sessionIds === undefined || workspace.sessionIds.includes(session.id)) &&
+        (session.cwd === undefined ||
+          workspace.path === undefined ||
+          sameWorkspacePath(workspace.path, session.cwd)),
+    )
+  const cwd = session.cwd
   return (
+    (cwd !== undefined && folders.some((folder) => sameWorkspacePath(cwd, folder.uri.fsPath))) ||
     workspaces.some(
       (workspace) =>
-        session.workspaceId === workspace.id ||
-        workspace.sessionIds?.includes(session.id) === true ||
-        (workspace.path !== undefined &&
-          session.cwd !== undefined &&
-          sameWorkspacePath(workspace.path, session.cwd)),
-    ) ||
-    (session.cwd !== undefined &&
-      folders.some((folder) => sameWorkspacePath(session.cwd as string, folder.uri.fsPath)))
+        workspace.sessionIds?.includes(session.id) === true &&
+        (cwd === undefined || workspace.path === undefined || sameWorkspacePath(workspace.path, cwd)),
+    )
   )
 }
 export function requiresTrustedWorkspace(type: WebviewRequest['type']): boolean {

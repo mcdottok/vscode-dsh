@@ -37,7 +37,7 @@ export function sessionWorkspaceFolderId(input: SessionWorkspaceScopeInput): str
   if (folders.length === 0) return undefined
   if (session.cwd !== undefined) {
     const cwdFolder = folders.find((folder) => input.samePath(folder.path, session.cwd as string))
-    if (cwdFolder !== undefined) return cwdFolder.id
+    return cwdFolder?.id
   }
   // One folder open is the whole workspace; several folders and no matching
   // cwd leave the session ambiguous.

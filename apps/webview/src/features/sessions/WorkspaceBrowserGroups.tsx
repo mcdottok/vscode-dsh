@@ -31,6 +31,7 @@ type Project = {
   canOpen: boolean
   canPin: boolean
   isChildFolder: boolean
+  isOtherFolder: boolean
   folderName?: string
 }
 type Row = { id: string; title: string; archived: boolean; updatedAt?: string }
@@ -115,6 +116,7 @@ export function WorkspaceBrowserGroups(props: {
               canOpen: row.canOpen === true,
               canPin: row.canPin === true,
               isChildFolder: row.isChildFolder === true,
+              isOtherFolder: row.isOtherFolder === true,
               ...(typeof row.folderName === 'string' ? { folderName: row.folderName } : {}),
             })),
         )
@@ -287,6 +289,9 @@ export function WorkspaceBrowserGroups(props: {
         }
         return (
           <section key={workspace.id} className="dsh-workspace-browser__group">
+            {workspace.pinnedFolder && !props.workspaces[index - 1]?.pinnedFolder && (
+              <p className="dsh-workspace-browser__label">{t('sessions.browser.pinnedGroup')}</p>
+            )}
             <div className="dsh-workspace-browser__current-header" {...pathHintEvents(workspace.id)}>
               {workspace.pinnedFolder !== undefined ? (
                 <>
@@ -306,9 +311,11 @@ export function WorkspaceBrowserGroups(props: {
                       <span className="dsh-workspace-browser__status">
                         <span className="dsh-workspace-browser__status-dot" aria-hidden="true" />
                         {t(
-                          workspace.pinnedFolder === 'child'
-                            ? 'sessions.browser.pinnedChild'
-                            : 'sessions.browser.pinnedParent',
+                          workspace.pinnedFolder === 'other'
+                            ? 'sessions.browser.pinned'
+                            : workspace.pinnedFolder === 'child'
+                              ? 'sessions.browser.pinnedChild'
+                              : 'sessions.browser.pinnedParent',
                         )}
                       </span>
                     </span>
@@ -407,7 +414,7 @@ export function WorkspaceBrowserGroups(props: {
                 <Icon name={open ? 'folder-open' : 'folder'} />
                 <span className="dsh-workspace-browser__heading-title">
                   <strong>{project.name}</strong>
-                  {project.canPin || project.isChildFolder ? (
+                  {!project.isOtherFolder && (project.canPin || project.isChildFolder) ? (
                     <span className="dsh-workspace-browser__status">
                       <span className="dsh-workspace-browser__status-dot" aria-hidden="true" />
                       {t(
@@ -497,14 +504,22 @@ export function WorkspaceBrowserGroups(props: {
       {error ? <p role="alert">{error}</p> : null}
       {pinTarget !== undefined ? (
         <ModalDialog
-          title={t(pinTarget.isChildFolder ? 'sessions.browser.pinChildTitle' : 'sessions.browser.pinTitle')}
+          title={t(
+            pinTarget.isOtherFolder
+              ? 'sessions.browser.pinOtherTitle'
+              : pinTarget.isChildFolder
+                ? 'sessions.browser.pinChildTitle'
+                : 'sessions.browser.pinTitle',
+          )}
           onClose={closePin}
         >
           <p className="dsh-session-dialog__description">
             {t(
-              pinTarget.isChildFolder
-                ? 'sessions.browser.pinChildDescription'
-                : 'sessions.browser.pinDescription',
+              pinTarget.isOtherFolder
+                ? 'sessions.browser.pinOtherDescription'
+                : pinTarget.isChildFolder
+                  ? 'sessions.browser.pinChildDescription'
+                  : 'sessions.browser.pinDescription',
               { folder: pinTarget.folderName ?? pinTarget.name },
             )}
           </p>

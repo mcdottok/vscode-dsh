@@ -779,7 +779,14 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
                           modelScope="session"
                           promptHistoryScope={`${state.connectionEpoch}:${active.id}`}
                           disabled={backend.kind !== 'connected'}
-                          inputDisabled={conversationInputDisabled}
+                          inputDisabled={
+                            conversationInputDisabled ||
+                            (!!active.workspaceId &&
+                              state.sessionDirectoryStatus === 'ready' &&
+                              !state.workspaces.some(
+                                (w) => w.id === active.workspaceId || w.sessionIds?.includes(active.id),
+                              ))
+                          }
                           attachmentsDisabled={activeSubagent !== undefined && !state.subagentImagePrompts}
                           running={activeRunning}
                           attachments={attachments}

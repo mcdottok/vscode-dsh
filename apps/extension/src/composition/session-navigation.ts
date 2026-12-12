@@ -104,7 +104,13 @@ export function createSessionNavigation(
       const workspaces = directory?.workspaces ?? (await deps.listCurrentWorkspaces(signal))
       const page = await listScopedSessions(deps, {}, signal, directory ?? { workspaces })
       return {
-        workspaces: [...workspaces, ...(directory?.pinnedWorkspaces ?? [])].map(({ id, name }) => ({
+        workspaces: [
+          ...workspaces,
+          ...(directory?.pinnedWorkspaces ?? []),
+          ...(page.items.some((s) => !s.workspaceId && s.origin !== 'subagent')
+            ? [{ id: '', name: vscode.l10n.t('Ungrouped') }]
+            : []),
+        ].map(({ id, name }) => ({
           id,
           name,
         })),

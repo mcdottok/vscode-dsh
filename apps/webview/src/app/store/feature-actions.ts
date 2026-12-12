@@ -81,6 +81,13 @@ export function createFeatureActions(host: FeatureActionHost): FeatureActions {
   const readState = (): AppState => host.getState()
   const setState = host.setState
   const sessionWorkspaceFolderId = host.sessionWorkspaceFolderId
+  const isolated = (): boolean => {
+    const state = readState()
+    const active = state.sessions.find((s) => s.id === state.activeSessionId)
+    const id = state.pendingSession?.workspaceId ?? active?.workspaceId
+    if (active?.workspaceId === '' && !active.workspaceFolderId) return true
+    return state.workspaces.some((workspace) => workspace.id === id && workspace.pinnedFolder === 'other')
+  }
 
   let editorContextRefreshGeneration = 0
   let editorContextRelease: Promise<void> | undefined
@@ -92,6 +99,15 @@ export function createFeatureActions(host: FeatureActionHost): FeatureActions {
   const refreshEditorContextState = async (workspaceFolderId?: string): Promise<void> => {
     if (typeof client.featureRequest !== 'function') return
     const generation = ++editorContextRefreshGeneration
+    if (isolated()) {
+      setState((current) => ({
+        ...current,
+        editorContext: [],
+        editorContextAvailableKinds: [],
+        editorContextLoading: false,
+      }))
+      return
+    }
     setState((current) => ({ ...current, editorContextLoading: true }))
     try {
       // Only the context strip waits for discarded handles to be reclaimed.
@@ -115,7 +131,8 @@ export function createFeatureActions(host: FeatureActionHost): FeatureActions {
       if (
         items !== undefined &&
         availableKinds !== undefined &&
-        generation === editorContextRefreshGeneration
+        generation === editorContextRefreshGeneration &&
+        !isolated()
       )
         setState((current) => ({
           ...current,
@@ -372,6 +389,7 @@ export function createFeatureActions(host: FeatureActionHost): FeatureActions {
   }
   const methods: FeatureActionMethods = {
     captureEditorContext: async (kind, workspaceFolderId) => {
+      if (isolated()) throw new Error(translate('sessions.target.isolated'))
       if (typeof client.featureRequest !== 'function') throw new Error(translate('app.error.dshMode'))
       if (editorContextRelease !== undefined) {
         const { activeSessionId, pendingSession } = readState()

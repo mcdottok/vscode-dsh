@@ -49,7 +49,7 @@ const routesAllowedWhileUntrusted = [
   'view.openLink',
   'view.showInFolder',
   'workspace.addFolder',
-  // Browser reads are inert; its open/temporary actions enforce trust in the Host.
+  // Browser reads are inert; its open/register actions enforce trust in the Host.
   'workspace.browser',
   'workspace.list',
 ] as const satisfies readonly WebviewRequest['type'][]

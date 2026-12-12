@@ -46,10 +46,11 @@ export interface CurrentWorkspaceDirectory {
 }
 
 export function belongsToPinnedWorkspace(
-  session: Pick<SessionDetail, 'cwd'>,
+  session: Pick<SessionDetail, 'id' | 'workspaceId' | 'cwd'>,
   workspace: WorkspaceSummary,
 ): boolean {
   return (
+    (workspace.sessionIds?.includes(session.id) ?? session.workspaceId === workspace.id) &&
     session.cwd !== undefined &&
     workspace.path !== undefined &&
     sameWorkspacePath(session.cwd, workspace.path)
@@ -105,12 +106,27 @@ export interface SessionScope {
     this: void,
     sessionId: string,
     signal: AbortSignal,
-    options?: { readonly fresh?: boolean; readonly allowArchived?: boolean; readonly rebaseline?: boolean },
+    options?: {
+      readonly controlOnly?: boolean
+      readonly fresh?: boolean
+      readonly allowArchived?: boolean
+      readonly rebaseline?: boolean
+    },
   ): Promise<SessionDetail>
   requireCurrentWorkspaceId(this: void, workspaceId: string, signal: AbortSignal): Promise<void>
-  requireOwnedQueuedInput(this: void, inputId: string, signal: AbortSignal): Promise<void>
+  requireOwnedQueuedInput(
+    this: void,
+    inputId: string,
+    signal: AbortSignal,
+    controlOnly?: boolean,
+  ): Promise<void>
   requireOwnedGoal(this: void, goalId: string, signal: AbortSignal): Promise<void>
-  requireOwnedPermission(this: void, requestId: string, signal: AbortSignal): Promise<void>
+  requireOwnedPermission(
+    this: void,
+    requestId: string,
+    signal: AbortSignal,
+    controlOnly?: boolean,
+  ): Promise<void>
   requireOwnedQuestion(this: void, questionId: string, signal: AbortSignal): Promise<void>
 }
 
@@ -205,6 +221,9 @@ export function createSessionScope(deps: SessionScopeDependencies): SessionScope
   // full workspace/archive/session-history chain. Keep one validated detail
   // per current backend generation and share in-flight reads across those
   // requests. `session.open` can opt into a fresh read below.
+  // Retain only the identity of explicitly opened pins for stop, deny and
+  // queue removal. No history, prompt or approval route consumes this grant.
+  const openedPins = new WeakMap<DshBackend, Set<string>>()
   const externalApprovals = new WeakMap<DshBackend, Map<string, string>>()
   const currentWorkspaceSessionDetails = new Map<
     string,
@@ -290,12 +309,21 @@ export function createSessionScope(deps: SessionScopeDependencies): SessionScope
     sessionId: string,
     signal: AbortSignal,
     options: {
+      readonly controlOnly?: boolean
       readonly fresh?: boolean
       readonly allowArchived?: boolean
       readonly rebaseline?: boolean
     } = {},
   ): Promise<SessionDetail> => {
     signal.throwIfAborted()
+    if (options.controlOnly) {
+      const backend = backendService.requireBackend()
+      if (openedPins.get(backend)?.has(sessionId)) {
+        const detail = await backend.sessions.get(sessionId, signal)
+        if (backendService.requireBackend() !== backend || detail.id !== sessionId) throw parentUnavailable()
+        return detail
+      }
+    }
     if (options.fresh !== true && options.allowArchived !== true) {
       const cached = currentWorkspaceSessionDetails.get(sessionId)
       if (cached?.generation === currentWorkspaceSessionGeneration) return cached.detail
@@ -419,7 +447,8 @@ export function createSessionScope(deps: SessionScopeDependencies): SessionScope
         const cwd = await realpath(detail.cwd)
         const approvals = externalApprovals.get(backend) ?? new Map<string, string>()
         externalApprovals.set(backend, approvals)
-        const managed = deps.managedDirectory !== undefined && sameWorkspacePath(cwd, deps.managedDirectory)
+        const managed =
+          deps.managedDirectory !== undefined && path.relative(deps.managedDirectory, cwd) === ''
         if (!managed && approvals.get(sessionId) !== cwd && (options.fresh || options.allowArchived)) {
           const allow = vscode.l10n.t('Allow this session')
           const accepted = await vscode.window.showWarningMessage(
@@ -455,6 +484,11 @@ export function createSessionScope(deps: SessionScopeDependencies): SessionScope
           deps.parentWorkspaces?.pinned([ownership.parent]).length !== 1)
       )
         throw parentUnavailable()
+      if (ownership.parent && options.fresh) {
+        const pins = openedPins.get(backend) ?? new Set<string>()
+        pins.add(sessionId)
+        openedPins.set(backend, pins)
+      }
       if (
         ownership.parent === undefined &&
         generation === currentWorkspaceSessionGeneration &&
@@ -494,7 +528,11 @@ export function createSessionScope(deps: SessionScopeDependencies): SessionScope
       retryable: false,
     })
   }
-  const requireOwnedQueuedInput = async (inputId: string, signal: AbortSignal): Promise<void> => {
+  const requireOwnedQueuedInput = async (
+    inputId: string,
+    signal: AbortSignal,
+    controlOnly = false,
+  ): Promise<void> => {
     const owner = backendService.requireBackend().sessions.sessionForQueuedInput?.(inputId)
     if (owner === undefined) {
       throw new AppError({
@@ -503,7 +541,7 @@ export function createSessionScope(deps: SessionScopeDependencies): SessionScope
         retryable: false,
       })
     }
-    await requireCurrentWorkspaceSession(owner, signal)
+    await requireCurrentWorkspaceSession(owner, signal, { controlOnly })
   }
   const requireOwnedGoal = async (goalId: string, signal: AbortSignal): Promise<void> => {
     const owner = backendService.requireBackend().goals.sessionForGoal?.(goalId)
@@ -516,7 +554,11 @@ export function createSessionScope(deps: SessionScopeDependencies): SessionScope
     }
     await requireCurrentWorkspaceSession(owner, signal)
   }
-  const requireOwnedPermission = async (requestId: string, signal: AbortSignal): Promise<void> => {
+  const requireOwnedPermission = async (
+    requestId: string,
+    signal: AbortSignal,
+    controlOnly = false,
+  ): Promise<void> => {
     const owner = backendService.requireBackend().interactions.sessionForPermission?.(requestId)
     if (owner === undefined) {
       throw new AppError({
@@ -525,7 +567,7 @@ export function createSessionScope(deps: SessionScopeDependencies): SessionScope
         retryable: false,
       })
     }
-    await requireCurrentWorkspaceSession(owner, signal)
+    await requireCurrentWorkspaceSession(owner, signal, { controlOnly })
   }
   const requireOwnedQuestion = async (questionId: string, signal: AbortSignal): Promise<void> => {
     const owner = backendService.requireBackend().interactions.sessionForQuestion?.(questionId)

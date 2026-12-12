@@ -71,30 +71,39 @@ it('pins proven local ancestors and descendants and persists them in workspace s
         {
           id: 'parent',
           name: 'parent',
-          count: 0,
           current: false,
           canOpen: true,
           canPin: true,
           folderName: 'project',
         },
-        { id: 'current', name: 'current', count: 0, current: true, canOpen: true },
+        { id: 'current', name: 'current', current: true, canOpen: true },
         {
           id: 'child',
           name: 'child',
-          count: 0,
           current: false,
           canOpen: true,
           isChildFolder: true,
           canPin: true,
           folderName: 'ui',
         },
-        { id: 'lookalike', name: 'lookalike', count: 0, current: false, canOpen: true },
+        {
+          id: 'lookalike',
+          name: 'lookalike',
+          current: false,
+          canOpen: true,
+          canPin: true,
+          isOtherFolder: true,
+          folderName: 'frontend-copy',
+        },
       ],
     })
-    await expect(pins.setPinned(workspaces[3]!, true, signal, () => true)).rejects.toMatchObject({
-      code: 'PERMISSION_DENIED',
-    })
-
+    await expect(pins.setPinned(workspaces[3]!, true, signal, () => true)).resolves.toBe(true)
+    expect(pins.pinned(workspaces)).toEqual([{ ...workspaces[3], pinnedFolder: 'other' }])
+    const original = connection
+    connection = { ...connection, endpoint: { ...endpoint, port: 5100, baseUrl: 'http://127.0.0.1:5100' } }
+    expect(pins.pinned(workspaces)).toEqual([])
+    connection = original
+    await pins.setPinned(workspaces[3]!, false, signal, () => true)
     await expect(pins.setPinned(parent, true, signal, () => false)).rejects.toMatchObject({
       code: 'PERMISSION_DENIED',
     })
@@ -144,6 +153,11 @@ it('reopens child-session selections from anywhere in the containing VS Code fol
       workspaceFolderIdForSession: () => undefined,
       currentWorkspaceFolderId: () => workspaceFolderId(folder),
     })
+    const unrelated = path.join(temp, 'sibling')
+    mkdirSync(unrelated)
+    const externalSession = { id: 'other', cwd: unrelated } as SessionDetail
+    expect(() => context.contextOwnerForSession(externalSession, workspaceFolderId(folder), true)).toThrow()
+    expect(() => context.featureWorkspaceFolderId(workspaceFolderId(folder), externalSession)).toThrow()
     const owner = context.contextOwnerForSession(
       { cwd: child } as SessionDetail,
       workspaceFolderId(folder),

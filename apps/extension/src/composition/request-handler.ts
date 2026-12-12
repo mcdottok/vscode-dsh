@@ -636,7 +636,14 @@ export function createRequestGateway(deps: RequestGatewayDependencies): RequestG
     if (request.type === 'plugin.credential.remove')
       return backendService.requireBackend().credentials.unsetReference(request.payload.ref, signal)
     if (request.type === 'interaction.permission.respond') {
-      await requireOwnedPermission(request.payload.interactionId, signal)
+      await requireOwnedPermission(
+        request.payload.interactionId,
+        signal,
+        backendService
+          .requireBackend()
+          .interactions.permissionOptionKind?.(request.payload.interactionId, request.payload.optionId) ===
+          'deny',
+      )
       if (
         !vscode.workspace.isTrusted &&
         backendService

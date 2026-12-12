@@ -473,7 +473,15 @@ export function createAppStore(client = new ProtocolClient(getVsCodeApi())): App
         return
       }
       if (selectedParent !== undefined && !state.workspaces.some(({ id }) => id === selectedParent.id)) {
-        markSessionUnavailable('workspace-unpinned', selectedSessionId)
+        const active = state.sessions.find((s) => s.id === selectedSessionId)
+        if (
+          !active ||
+          (active.status !== 'running' &&
+            active.status !== 'awaiting-input' &&
+            !state.queue.length &&
+            !state.permissions.some((p) => p.sessionId === selectedSessionId))
+        )
+          markSessionUnavailable('workspace-unpinned', selectedSessionId)
         return
       }
       // The first session.list can legitimately be an empty projection while a

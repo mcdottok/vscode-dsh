@@ -129,7 +129,8 @@ export async function workspaceBrowser(
     return {
       items: workspaces.map((item) => {
         const child = relations?.children.get(item.id)
-        const pinnable = relations?.parents.get(item.id) ?? child
+        const other = relations?.others.get(item.id)
+        const pinnable = relations?.parents.get(item.id) ?? child ?? other
         const folderName = pinnable === undefined ? '' : path.basename(pinnable)
         return {
           id: item.id,
@@ -137,6 +138,7 @@ export async function workspaceBrowser(
 
           current: current.some((entry) => entry.id === item.id),
           canOpen: local && item.path !== undefined,
+          ...(other === undefined ? {} : { isOtherFolder: true }),
           ...(child === undefined ? {} : { isChildFolder: true }),
           ...(pinnable === undefined ? {} : { canPin: true, ...(folderName === '' ? {} : { folderName }) }),
         }

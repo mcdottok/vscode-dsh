@@ -100,6 +100,7 @@ export function createFeatureContext(deps: FeatureContextDependencies): FeatureC
     const folders = currentWorkspaceFolders()
     const sessionCwd = session.cwd
     const relation = sessionDirectoryRelation(sessionCwd, folders)
+    if (relation === 'other') throw editorContextOutsideWorkspace()
     if (sessionCwd !== undefined && relation !== undefined) {
       if (!hasLocalWorkspaceAuthority(backendService.requireBackend().connection))
         throw editorContextOutsideWorkspace()

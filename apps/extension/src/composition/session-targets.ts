@@ -1,6 +1,6 @@
 import * as vscode from 'vscode'
 import path from 'node:path'
-import { mkdir, realpath, stat } from 'node:fs/promises'
+import { mkdir, lstat, realpath, stat } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import type { DshBackend, WorkspaceSummary } from '@dsh-vscode/domain'
 import { hasLocalWorkspaceAuthority } from '../view/session-workspace-scope.js'
@@ -80,7 +80,9 @@ export async function resolveFolder(
   const cwd = check()
   if (!deps.currentWorkspaceFolders().length) {
     await mkdir(cwd, { recursive: true })
-    if (!sameWorkspacePath(await realpath(cwd), cwd)) throw parentUnavailable()
+    const root = await realpath(deps.context.globalStorageUri.fsPath)
+    if ((await lstat(cwd)).isSymbolicLink() || path.relative(root, await realpath(cwd)) !== 'ungrouped')
+      throw parentUnavailable()
   }
   if (!(await stat(cwd)).isDirectory()) throw parentUnavailable()
   const list = await deps.workspaceUseCases.list(signal)

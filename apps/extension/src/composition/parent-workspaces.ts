@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { realpathSync, statSync } from 'node:fs'
 import path from 'node:path'
 import * as vscode from 'vscode'
@@ -42,16 +43,16 @@ export function workspaceFolderPathFromSession(
 export function sessionDirectoryRelation(
   cwd: string | undefined,
   folders: readonly vscode.WorkspaceFolder[],
-): 'parent' | 'child' | undefined {
+): 'parent' | 'child' | 'other' | undefined {
   if (
     cwd === undefined ||
     folders.some(({ uri }) => uri.scheme === 'file' && path.relative(cwd, uri.fsPath) === '')
   )
     return undefined
   const directory = directoryPath(cwd)
-  if (directory === undefined) return undefined
+  if (directory === undefined) return 'other'
   const roots = localDirectories(folders)
-  return directoryRelation(directory, roots)
+  return directoryRelation(directory, roots) ?? 'other'
 }
 
 function directoryRelation(directory: string, roots: readonly string[]): 'parent' | 'child' | undefined {
@@ -73,27 +74,57 @@ export function createParentWorkspaces(
   folders: () => readonly vscode.WorkspaceFolder[],
   connection: () => ConnectedBackend | undefined,
 ): ParentWorkspaces {
-  const read = (): readonly { readonly id: string; readonly directory: string }[] =>
-    storage.get(STORAGE_KEY, [])
+  // workspaceState isolates VS Code windows. Separate DSH origins within that storage.
+  const storageKey = (): string => {
+    const backend = connection()
+    return (
+      STORAGE_KEY +
+      '.' +
+      createHash('sha256')
+        .update(JSON.stringify([backend?.ownership, backend?.connectionSource, backend?.endpoint.baseUrl]))
+        .digest('hex')
+    )
+  }
+  type Pin = { readonly id: string; readonly directory: string }
+  // Legacy pins had no origin. Bind them once to the first verified local
+  // connection in this VS Code workspace. Never import them on every switch.
+  const legacyKey = STORAGE_KEY + '.legacyOrigin'
+  let legacyOwner = storage.get<string>(legacyKey)
+  const read = (): readonly Pin[] => {
+    const key = storageKey()
+    const saved = storage.get<readonly Pin[]>(key)
+    if (saved) return saved
+    const legacy = storage.get<readonly Pin[]>(STORAGE_KEY, [])
+    if (!legacy.length || !vscode.workspace.isTrusted || !hasLocalWorkspaceAuthority(connection())) return []
+    if (!legacyOwner) {
+      legacyOwner = key
+      void Promise.resolve(storage.update(legacyKey, key)).catch(() => undefined)
+    }
+    return legacyOwner === key ? legacy : []
+  }
   let write: Promise<void> = Promise.resolve()
   const relations = (workspaces: readonly WorkspaceSummary[]): WorkspaceDirectoryRelations => {
     const parents = new Map<string, string>()
     const children = new Map<string, string>()
-    if (!vscode.workspace.isTrusted || !hasLocalWorkspaceAuthority(connection())) return { parents, children }
+    const others = new Map<string, string>()
+    if (!vscode.workspace.isTrusted || !hasLocalWorkspaceAuthority(connection()))
+      return { parents, children, others }
     const roots = localDirectories(folders())
-    if (roots.length === 0) return { parents, children }
+    if (roots.length === 0) return { parents, children, others }
     for (const workspace of workspaces) {
       const directory = directoryPath(workspace.path)
       if (directory === undefined) continue
       const relation = directoryRelation(directory, roots)
       if (relation === 'parent') parents.set(workspace.id, directory)
       else if (relation === 'child') children.set(workspace.id, directory)
+      else if (!roots.some((root) => path.relative(root, directory) === ''))
+        others.set(workspace.id, directory)
     }
-    return { parents, children }
+    return { parents, children, others }
   }
   const pinnableDirectory = (workspace: WorkspaceSummary): string | undefined => {
-    const { parents, children } = relations([workspace])
-    return parents.get(workspace.id) ?? children.get(workspace.id)
+    const { parents, children, others } = relations([workspace])
+    return parents.get(workspace.id) ?? children.get(workspace.id) ?? others.get(workspace.id)
   }
   return {
     relations,
@@ -102,29 +133,36 @@ export function createParentWorkspaces(
       if (pins.length === 0) return []
       const stored = new Map(pins.map(({ id, directory }) => [id, directory]))
       const possible = workspaces.filter(({ id }) => stored.has(id))
-      const { parents, children } = relations(possible)
+      const { parents, children, others } = relations(possible)
       return possible.flatMap<WorkspaceSummary>((workspace) => {
         const { id } = workspace
         if (parents.get(id) === stored.get(id)) return [{ ...workspace, pinnedFolder: 'parent' }]
         if (children.get(id) === stored.get(id)) return [{ ...workspace, pinnedFolder: 'child' }]
+        if (others.get(id) === stored.get(id) && storage.get<readonly Pin[]>(storageKey()) !== undefined)
+          return [{ ...workspace, pinnedFolder: 'other' }]
         return []
       })
     },
     setPinned: async (workspace, enabled, signal, stillConnected) => {
+      const key = storageKey()
       const directory = enabled ? pinnableDirectory(workspace) : undefined
       if (enabled && directory === undefined) throw parentUnavailable()
       const operation = write.then(async () => {
         signal.throwIfAborted()
-        if (!stillConnected() || (enabled && pinnableDirectory(workspace) !== directory))
+        if (
+          key !== storageKey() ||
+          !stillConnected() ||
+          (enabled && pinnableDirectory(workspace) !== directory)
+        )
           throw parentUnavailable()
         const pins = read()
         const remaining = pins.filter(({ id }) => id !== workspace.id)
         if (enabled && directory !== undefined) {
           if (pins.some((pin) => pin.id === workspace.id && pin.directory === directory)) return false
-          await storage.update(STORAGE_KEY, [...remaining, { id: workspace.id, directory }])
+          await storage.update(key, [...remaining, { id: workspace.id, directory }])
         } else {
           if (remaining.length === pins.length) return false
-          await storage.update(STORAGE_KEY, remaining)
+          await storage.update(key, remaining)
         }
         return true
       })
@@ -138,6 +176,7 @@ export function createParentWorkspaces(
 }
 
 interface WorkspaceDirectoryRelations {
+  readonly others: ReadonlyMap<string, string>
   readonly parents: ReadonlyMap<string, string>
   readonly children: ReadonlyMap<string, string>
 }

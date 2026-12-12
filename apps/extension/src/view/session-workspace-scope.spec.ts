@@ -35,14 +35,14 @@ describe('session workspace scope', () => {
     ).toBe('workspace:beta')
   })
 
-  it('accepts the only open folder when the cwd belongs elsewhere', () => {
+  it('does not guess the only open folder when the cwd belongs elsewhere', () => {
     expect(
       sessionWorkspaceFolderId({
         folders: [{ id: 'workspace:alpha', path: 'D:/work/alpha' }],
         session: { cwd: 'D:/tmp/elsewhere' },
         samePath,
       }),
-    ).toBe('workspace:alpha')
+    ).toBeUndefined()
   })
 
   it('stays unscoped when several folders match no cwd', () => {

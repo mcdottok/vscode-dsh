@@ -115,13 +115,13 @@ describe('session scope pending-load reuse', () => {
   })
 })
 
-it.each(['parent', 'child'] as const)(
+it.each(['parent', 'child', 'other'] as const)(
   'authorizes chat and explicit creation in a pinned %s until unpinned',
   async (relation) => {
     const parent = {
       ...workspace,
       id: 'related',
-      path: relation === 'parent' ? '/project' : '/project/child',
+      path: relation === 'other' ? '/unrelated' : relation === 'parent' ? '/project' : '/project/child',
     }
     const child = { ...workspace, path: relation === 'parent' ? '/project/child' : '/project' }
     let pinned = true
@@ -159,7 +159,7 @@ it.each(['parent', 'child'] as const)(
       currentWorkspaceFolders: () => [{ uri: { fsPath: child.path } }] as never,
       currentWorkspaceFolder: () => undefined,
       parentWorkspaces: {
-        relations: () => ({ parents: new Map(), children: new Map() }),
+        relations: () => ({ others: new Map(), parents: new Map(), children: new Map() }),
         pinned: (items) => (pinned ? items.filter(({ id }) => id === parent.id) : []),
         setPinned: () => Promise.resolve(false),
       },
@@ -196,6 +196,12 @@ it.each(['parent', 'child'] as const)(
     await expect(scope.requireCurrentWorkspaceSession('new-parent-session', signal)).rejects.toMatchObject({
       code: 'PERMISSION_DENIED',
     })
+    await expect(
+      scope.requireCurrentWorkspaceSession('new-parent-session', signal, { controlOnly: true }),
+    ).resolves.toMatchObject({ id: 'new-parent-session' })
+    await expect(
+      scope.requireCurrentWorkspaceSession('foreign', signal, { controlOnly: true }),
+    ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' })
     await expect(scope.ensureCurrentWorkspace(parent.id, signal)).rejects.toMatchObject({
       code: 'PERMISSION_DENIED',
     })

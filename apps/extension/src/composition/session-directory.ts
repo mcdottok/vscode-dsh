@@ -47,7 +47,10 @@ export async function listScopedSessions(
     const cwd = session.cwd
     return (
       belongs ||
-      (cwd !== undefined && folders.some((folder) => sameWorkspacePath(cwd, folder.uri.fsPath))) ||
+      (!session.workspaceId &&
+        workspaceId === undefined &&
+        cwd !== undefined &&
+        folders.some((folder) => sameWorkspacePath(cwd, folder.uri.fsPath))) ||
       (workspaceId === undefined && pinned.some((workspace) => belongsToPinnedWorkspace(session, workspace)))
     )
   }

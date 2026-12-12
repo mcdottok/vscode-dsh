@@ -326,7 +326,7 @@ export function createSessionRequestHandler(
     }
 
     if (request.type === 'session.cancel') {
-      await requireCurrentWorkspaceSession(request.payload.sessionId, signal)
+      await requireCurrentWorkspaceSession(request.payload.sessionId, signal, { controlOnly: true })
       return sessionUseCases.cancel(request.payload.sessionId, signal)
     }
 
@@ -345,7 +345,7 @@ export function createSessionRequestHandler(
     }
 
     if (request.type === 'session.queue.remove') {
-      await requireOwnedQueuedInput(request.payload.inputId, signal)
+      await requireOwnedQueuedInput(request.payload.inputId, signal, true)
       return backendService.requireBackend().sessions.removeQueuedInput(request.payload.inputId, signal)
     }
 
