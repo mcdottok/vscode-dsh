@@ -13,7 +13,7 @@ pnpm check
 pnpm build
 ```
 
-`pnpm check` 包含格式、文档一致性、lint、类型和自动测试；需要打包时执行 `pnpm package:vsix`，检查实际 VSIX 文件清单。开发中用 VS Code 打开仓库根目录，运行 `build` 任务后按 F5 启动 Extension Development Host；修改 Webview 可用 `pnpm dev`。`apps/extension/media/` 是生成物，不提交。没有打开真实文件夹时，Host 在 `globalStorageUri` 创建或恢复受管理的临时工作区，不把用户目录当临时目录清理。
+`pnpm check` 包含格式、文档一致性、lint、类型和自动测试；需要打包时执行 `pnpm package:vsix`，检查实际 VSIX 文件清单。开发中用 VS Code 打开仓库根目录，运行 `build` 任务后按 F5 启动 Extension Development Host；修改 Webview 可用 `pnpm dev`。`apps/extension/media/` 是生成物，不提交。没有打开文件夹时，Host 使用 `globalStorageUri` 下的 `ungrouped` 目录运行本机未分组会话，不自动注册工作区，也不恢复或清理旧临时工作区。
 
 Windows 可在本仓库根目录直接运行 `.\build.cmd`。脚本先按锁文件安装依赖，成功后构建并打包本扩展。连接插件在其独立仓库安装依赖并构建；两者不要求固定相邻目录。
 

@@ -97,6 +97,15 @@ it('pins proven local ancestors and descendants and persists them in workspace s
         },
       ],
     })
+    // An old pin may no longer be related after the window's roots change.
+    mockStorage.set('dsh.pinnedParentWorkspaces', [
+      { id: child.id, directory: pins.relations(workspaces).children.get(child.id) },
+      { id: 'lookalike', directory: pins.relations(workspaces).others.get('lookalike') },
+    ])
+    expect(pins.pinned(workspaces)).toEqual([{ ...child, pinnedFolder: 'child' }])
+    await pins.setPinned(child, false, signal, () => true)
+    const migrated = createParentWorkspaces(storage, openFolders, () => connection)
+    expect(migrated.pinned(workspaces)).toEqual([])
     await expect(pins.setPinned(workspaces[3]!, true, signal, () => true)).resolves.toBe(true)
     expect(pins.pinned(workspaces)).toEqual([{ ...workspaces[3], pinnedFolder: 'other' }])
     const original = connection
