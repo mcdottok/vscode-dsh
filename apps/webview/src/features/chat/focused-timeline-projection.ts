@@ -162,8 +162,8 @@ function turnSection(node: DisplayTimelineNode | undefined): number | undefined 
 }
 
 /**
- * A node the Turn recorded but that carries no Turn coordinate of its own: DSH
- * event groups, closing deliverables, or tools whose wire event omitted it.
+ * A node the Turn recorded but that carries no Turn coordinate of its own: Compactions
+ * or tools whose wire event omitted it.
  * Those belong to the Turn's span instead of a row of their own.
  */
 function absorbable(node: DisplayTimelineNode | undefined, turn: number): boolean {
@@ -177,7 +177,7 @@ function absorbable(node: DisplayTimelineNode | undefined, turn: number): boolea
   if (node.kind === 'compaction') return true
   // Only per-step transcript noise joins the fold. Decision surfaces, files and
   // other Turn-level cards keep their own row.
-  if (node.kind !== 'event-group' && node.kind !== 'tool' && !assistantSurface(node)) return false
+  if (node.kind !== 'tool' && !assistantSurface(node)) return false
   return workTurn(node) === undefined
 }
 
@@ -449,7 +449,7 @@ export function createFocusedTimelineProjector(): (
         else if (!ownsEdges || claimed.has(probe) || !absorbable(member, turn)) break
         else if (boundaryAbsorbable(member, turn)) runEnd = probe + 1
       }
-      for (let probe = runStart; probe < runEnd; probe++) claimed.add(probe)
+
       const uninterrupted = state.first >= runStart && state.last < runEnd
       const keep = (member: DisplayTimelineNode): boolean => {
         if (member.kind === 'context-injection-group') return true
@@ -472,9 +472,18 @@ export function createFocusedTimelineProjector(): (
       // closing reply or break the proof that the reply came last.
       const scored = runWork.filter((member) => workTurn(member) !== undefined)
       if (!scored.some(hasFocusedWork)) {
+        // An empty assistant placeholder cannot own its neighbouring records.
+        for (let probe = index; probe < runEnd; probe++) {
+          const member = nodes[probe]!
+          if (assistantSurface(member) && !hasFocusedWork(member)) continue
+          starts.push(probe)
+          rows.push(member)
+          claimed.add(probe)
+        }
         index = runEnd
         continue
       }
+      for (let probe = runStart; probe < runEnd; probe++) claimed.add(probe)
       const runLast = scored.at(-1)!
       // Replies interleaved with tool steps need ordering metadata before the
       // process can be reported as complete.

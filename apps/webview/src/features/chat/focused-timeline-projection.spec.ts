@@ -31,6 +31,40 @@ const injection = (
 })
 
 describe('focused Turn presentation', () => {
+  it('leaves DSH events between the steps that produced them', () => {
+    const event = { kind: 'event-group', id: 'events', events: [], textSize: 4 } as const
+    const project = createFocusedTimelineProjector()
+    const a = message('one', 1),
+      b = message('two', 1)
+    expect(project([a, event, b]).map((row) => row.kind)).toEqual([
+      'focused-turn',
+      'event-group',
+      'focused-turn',
+    ])
+    expect(project([a, b])).toHaveLength(1)
+  })
+  it('retains a single compaction through empty, live and settled replies', () => {
+    const project = createFocusedTimelineProjector()
+    const record: DisplayTimelineNode = {
+      kind: 'compaction',
+      id: 'c',
+      compaction: { id: 'c', phase: 'end', replacedCount: 1, estimatedTokens: 100 },
+    }
+    const empty = { ...message('a', 1, false), markdown: '' }
+    for (const reply of [
+      empty,
+      { ...empty, interrupted: true, streaming: false },
+      message('a', 1, false),
+      message('a', 1),
+    ]) {
+      const rows = project([reply, record])
+      expect(
+        rows
+          .flatMap((row) => (row.kind === 'focused-turn' ? [...row.nodes] : [row]))
+          .filter((row) => row === record),
+      ).toHaveLength(1)
+    }
+  })
   it('keeps the live body outside work without declaring the turn complete', () => {
     const project = createFocusedTimelineProjector()
     const before = { ...message('progress', 1), turnCompleted: false }
