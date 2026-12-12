@@ -9,6 +9,31 @@ import { WorkspaceBrowserGroups } from './WorkspaceBrowserGroups.js'
 
 afterEach(cleanup)
 
+it('switches the ungrouped folder icon when collapsed and reopened', async () => {
+  render(
+    <WorkspaceBrowserGroups
+      open
+      request={() => Promise.resolve({ items: [] })}
+      workspaces={[]}
+      query=""
+      archiveFilter="all"
+      renderHeader={(workspace) => workspace.name}
+      renderCurrent={() => null}
+      renderUngrouped={() => <span>Loose session</span>}
+      onCreate={() => undefined}
+    />,
+  )
+  const toggle = await screen.findByRole('button', { name: 'Ungrouped' })
+  const folder = (): string => toggle.querySelector('svg:not(.dsh-workspace-browser__chevron)')!.innerHTML
+  const opened = folder()
+  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  fireEvent.click(toggle)
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  expect(folder()).not.toBe(opened)
+  fireEvent.click(toggle)
+  expect(folder()).toBe(opened)
+})
+
 it('requests the workspace path on demand and dismisses it on movement, click or exit', async () => {
   const request = vi.fn<AppStore['workspaceBrowser']>((action, workspaceId) =>
     Promise.resolve(
@@ -170,7 +195,8 @@ it('previews history with the normal chat cards and keeps reading separate from 
   const row = await screen.findByRole('button', { name: /Review changes/ })
   expect(row.querySelector('time')?.dateTime).toBe(updatedAt)
   expect(row.getAttribute('aria-description')).toMatch(/^Last active /u)
-  expect(row.querySelector('svg')).toBeNull()
+  expect(row.querySelector('time > svg')).not.toBeNull()
+  expect(row.querySelectorAll('svg')).toHaveLength(1)
   fireEvent.click(project)
   expect(panel?.hasAttribute('inert')).toBe(true)
   expect(screen.queryByRole('button', { name: /Review changes/ })).toBeNull()

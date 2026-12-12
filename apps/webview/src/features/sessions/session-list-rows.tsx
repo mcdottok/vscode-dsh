@@ -191,12 +191,16 @@ export function SessionRow({
                 title={activityLabel}
                 aria-hidden="true"
               >
+                <Icon name="clock" />
                 {activity}
               </time>
             )}
           </span>
           {session.formatStatus === 'migration-required' ? (
-            <span>{t('sessions.migrationRequired')}</span>
+            <small className="dsh-session-item__migration">
+              <Icon name="arrow-up" />
+              {t('sessions.migrationRequired')}
+            </small>
           ) : null}
           {workspaceName === undefined ? null : (
             <span className="dsh-session-item__workspace" title="">

@@ -309,7 +309,7 @@ export function WorkspaceBrowserGroups(props: {
                     <span className="dsh-workspace-browser__heading-title">
                       <strong>{workspace.name}</strong>
                       <span className="dsh-workspace-browser__status">
-                        <span className="dsh-workspace-browser__status-dot" aria-hidden="true" />
+                        <Icon name="pin" />
                         {t(
                           workspace.pinnedFolder === 'other'
                             ? 'sessions.browser.pinned'
@@ -330,7 +330,7 @@ export function WorkspaceBrowserGroups(props: {
                     <Icon name="new-chat" />
                   </button>
                   <button
-                    className="dsh-icon-button dsh-workspace-browser__action"
+                    className="dsh-icon-button dsh-workspace-browser__action dsh-workspace-browser__pin"
                     type="button"
                     aria-label={t('sessions.browser.unpin')}
                     title={t('sessions.browser.unpin')}
@@ -355,17 +355,21 @@ export function WorkspaceBrowserGroups(props: {
       })}
       {props.renderUngrouped && (
         <section className="dsh-workspace-browser__group">
-          <button
-            className="dsh-workspace-browser__heading"
-            type="button"
-            aria-expanded={ungroupedOpen}
-            aria-controls={disclosureId + '-ungrouped'}
-            onClick={() => setCurrentGroupOverrides((previous) => new Map(previous).set('', !ungroupedOpen))}
-          >
-            <Icon name="chevron-right" className="dsh-workspace-browser__chevron" />
-            <Icon name="folder" />
-            <strong>{t('sessions.ungrouped')}</strong>
-          </button>
+          <div className="dsh-workspace-browser__other-header">
+            <button
+              className="dsh-workspace-browser__heading"
+              type="button"
+              aria-expanded={ungroupedOpen}
+              aria-controls={disclosureId + '-ungrouped'}
+              onClick={() =>
+                setCurrentGroupOverrides((previous) => new Map(previous).set('', !ungroupedOpen))
+              }
+            >
+              <Icon name="chevron-right" className="dsh-workspace-browser__chevron" />
+              <Icon name={ungroupedOpen ? 'folder-open' : 'folder'} />
+              <strong>{t('sessions.ungrouped')}</strong>
+            </button>
+          </div>
           <AnimatedDisclosure id={disclosureId + '-ungrouped'} open={ungroupedOpen}>
             {props.renderUngrouped()}
           </AnimatedDisclosure>
@@ -416,7 +420,6 @@ export function WorkspaceBrowserGroups(props: {
                   <strong>{project.name}</strong>
                   {!project.isOtherFolder && (project.canPin || project.isChildFolder) ? (
                     <span className="dsh-workspace-browser__status">
-                      <span className="dsh-workspace-browser__status-dot" aria-hidden="true" />
                       {t(
                         project.isChildFolder
                           ? 'sessions.browser.childFolder'
@@ -429,7 +432,7 @@ export function WorkspaceBrowserGroups(props: {
               </button>
               {project.canPin ? (
                 <button
-                  className="dsh-icon-button dsh-workspace-browser__action"
+                  className="dsh-icon-button dsh-workspace-browser__action dsh-workspace-browser__pin"
                   type="button"
                   aria-label={t('sessions.browser.pin')}
                   title={t('sessions.browser.pin')}
@@ -486,6 +489,7 @@ export function WorkspaceBrowserGroups(props: {
                             title={activityLabel}
                             aria-hidden="true"
                           >
+                            <Icon name="clock" />
                             {activity}
                           </time>
                         )}

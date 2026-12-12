@@ -363,7 +363,11 @@
 /* Session browser: a search rail and quiet rows, with active work highlighted. */
 .dsh-app[data-conversation-layout] .dsh-session-switcher__panel:not(.dsh-session-switcher__panel--docked) {
   border-radius: 12px;
-  max-height: min(68vh, 440px);
+  --dsh-session-panel-max-height: min(
+    600px,
+    calc(100dvh - var(--dsh-space-3) - var(--dsh-control-height) - 2 * var(--dsh-space-2))
+  );
+  max-height: var(--dsh-session-panel-max-height);
 }
 .dsh-app[data-conversation-layout] .dsh-session-switcher__panel-header {
   padding: 10px 12px;
@@ -385,18 +389,44 @@
 }
 .dsh-app[data-conversation-layout] .dsh-session-switcher__results {
   padding: 6px;
+  scroll-padding-block-start: calc(var(--dsh-control-height) + 12px);
+}
+/* Keep the top spacing in the scrolling content so sticky headers meet the search bar. */
+.dsh-app[data-conversation-layout]
+  .dsh-session-switcher__panel
+  .dsh-session-switcher__results:has(> .dsh-workspace-browser) {
+  padding-block-start: 0;
+}
+.dsh-session-switcher__results > .dsh-workspace-browser {
+  padding-block-start: 6px;
 }
 .dsh-app[data-conversation-layout] .dsh-session-switcher__list {
   gap: 2px;
 }
 .dsh-app[data-conversation-layout] .dsh-session-switcher__results .dsh-session-switcher__list > li {
-  margin-inline-start: 0;
+  margin-inline-start: 4px;
+  padding-inline-start: 0;
   border-radius: 6px;
+}
+.dsh-session-switcher__panel .dsh-session-item__migration {
+  display: block;
+  margin-block-start: 1px;
+  line-height: 1.4;
+}
+.dsh-session-switcher__panel :is(.dsh-session-activity, .dsh-session-item__migration) > .dsh-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-inline-end: 4px;
+  vertical-align: -0.12em;
 }
 .dsh-app[data-conversation-layout] .dsh-session-switcher__panel .dsh-session-item__button {
   min-height: 32px;
-  padding: 5px 8px;
-  gap: 8px;
+  padding: 5px 8px 5px 6px;
+  gap: 4px;
+}
+.dsh-app[data-conversation-layout] .dsh-session-switcher__panel .dsh-session-item__icon {
+  width: 14px;
 }
 .dsh-app[data-conversation-layout] .dsh-session-switcher__panel .dsh-session-item__copy strong {
   font-size: var(--dsh-font-size-xs);
@@ -959,6 +989,30 @@ html[data-dsh-theme='system']:has(body.vscode-dark)
 }
 .dsh-workspace-browser__group {
   min-width: 0;
+  isolation: isolate;
+}
+/* Only fade rows as they scroll underneath a stuck group header. */
+.dsh-workspace-browser__group
+  > :is(.dsh-workspace-browser__current-header, .dsh-workspace-browser__other-header) {
+  container: workspace-header / scroll-state;
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: var(--dsh-session-surface, var(--dsh-widget-bg));
+}
+@container workspace-header scroll-state(stuck: top) {
+  .dsh-workspace-browser__group
+    > :is(.dsh-workspace-browser__current-header, .dsh-workspace-browser__other-header):has(
+      [aria-expanded='true']
+    )::after {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 100%;
+    block-size: 10px;
+    background: linear-gradient(to bottom, var(--dsh-session-surface, var(--dsh-widget-bg)), transparent);
+    pointer-events: none;
+    content: '';
+  }
 }
 .dsh-workspace-browser__other-header {
   display: flex;
@@ -966,18 +1020,22 @@ html[data-dsh-theme='system']:has(body.vscode-dark)
 }
 .dsh-workspace-browser__status {
   display: inline-flex;
-  flex: none;
+  flex: 0 0 auto;
   align-items: center;
-  gap: 5px;
-  color: var(--dsh-link);
-  font-size: var(--dsh-font-size-xs);
+  gap: 3px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  color: var(--dsh-muted);
+  font-size: var(--dsh-font-size-2xs);
+  font-weight: 400;
+  line-height: 1.4;
   white-space: nowrap;
 }
-.dsh-workspace-browser__status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--vscode-focusBorder, var(--dsh-link));
+.dsh-workspace-browser .dsh-workspace-browser__heading .dsh-workspace-browser__status .dsh-icon {
+  flex-basis: 1em;
+  width: 1em;
+  height: 1em;
 }
 .dsh-workspace-browser__path-hint {
   position: fixed;
@@ -1015,6 +1073,16 @@ html[data-dsh-theme='system']:has(body.vscode-dark)
   min-width: 28px;
   height: 28px;
   min-height: 28px;
+}
+@media (hover: hover) and (pointer: fine) {
+  :is(.dsh-workspace-browser__current-header, .dsh-workspace-browser__other-header):not(
+      :hover,
+      :has(:focus-visible)
+    )
+    > .dsh-workspace-browser__pin {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 .dsh-workspace-browser__current-header .dsh-session-switcher__workspace {
   border: 0;
@@ -1091,7 +1159,11 @@ html[data-dsh-theme='system']:has(body.vscode-dark)
   color: var(--dsh-muted);
 }
 .dsh-workspace-browser__sessions {
-  padding-inline-start: 20px;
+  padding-inline-start: 4px;
+}
+.dsh-workspace-browser__row {
+  padding-inline-start: 6px;
+  gap: 5px;
 }
 .dsh-workspace-browser__sessions > p {
   padding: 5px;
