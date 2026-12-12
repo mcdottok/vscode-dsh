@@ -533,7 +533,8 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
         archiveFilter === 'archived'
           ? props.archivedSessions.filter(
               (session) =>
-                session.workspaceId === workspace.id || workspace.sessionIds?.includes(session.id) === true,
+                session.origin !== 'subagent' &&
+                (session.workspaceId === workspace.id || workspace.sessionIds?.includes(session.id) === true),
             ).length
           : workspaceSessions(workspace).length
       }
@@ -813,6 +814,7 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
                               : []),
                             ...props.archivedSessions.filter(
                               (session) =>
+                                session.origin !== 'subagent' &&
                                 (session.workspaceId === workspace.id ||
                                   workspace.sessionIds?.includes(session.id)) &&
                                 (!query || session.title.toLowerCase().includes(query)),

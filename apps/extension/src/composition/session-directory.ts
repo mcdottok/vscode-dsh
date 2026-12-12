@@ -35,7 +35,9 @@ export async function listScopedSessions(
   if (workspaceId !== undefined && !workspaceIds.has(workspaceId) && requestedPin === undefined)
     return { items: [] }
   const inCurrentWorkspace = (session: SessionSummary): boolean => {
-    if (session.origin === 'subagent') return false
+    // A remembered child needs its parent metadata for subagent.history. It
+    // never becomes a standalone row, archive result or browser handoff.
+    if (session.origin === 'subagent' && (archived || !session.parentSessionId)) return false
     if (directory?.registry !== undefined && workspaceId === undefined && !session.workspaceId) return true
     if (requestedPin !== undefined) return belongsToPinnedWorkspace(session, requestedPin)
     const belongs =

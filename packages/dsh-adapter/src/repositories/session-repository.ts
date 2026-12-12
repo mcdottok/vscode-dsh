@@ -283,7 +283,12 @@ export class Rc6SessionRepository implements SessionRepository {
       // absent for one registry turn while its durable history is already
       // readable, especially while workspace attachment is being published.
       // History is the authoritative existence check for session.open.
-      const workspaceSnapshot = await this.workspaceRepository?.listWithArchiveState(signal)
+      // During attach the history may be readable before the registry. Host scope
+      // validates membership separately. List reads still require a complete snapshot.
+      const workspaceSnapshot = await this.workspaceRepository?.listWithArchiveState(signal).catch(() => {
+        signal?.throwIfAborted()
+        return undefined
+      })
       const workspaceId = workspaceSnapshot?.items.find((workspace) =>
         workspace.sessionIds?.includes(sessionId),
       )?.id

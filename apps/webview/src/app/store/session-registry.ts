@@ -186,10 +186,7 @@ export function selectStartupSessionId(
   archivedSessionIds: readonly string[],
   rememberedSessionId: string | undefined,
 ): string | undefined {
-  if (
-    rememberedSessionId !== undefined &&
-    sessions.some((session) => session.id === rememberedSessionId && session.origin !== 'subagent')
-  )
+  if (rememberedSessionId !== undefined && sessions.some((session) => session.id === rememberedSessionId))
     return rememberedSessionId
   const archived = new Set(archivedSessionIds)
   const workspaceSessionIds = new Set(
