@@ -778,6 +778,7 @@ button.dsh-timeline__turn-terminal-title:focus-visible {
 .dsh-timeline__tool-call > .dsh-timeline__tool-group-summary {
   grid-template-columns: max-content max-content minmax(0, max-content) max-content;
   justify-content: start;
+  overflow: clip;
 }
 
 .dsh-timeline__tool-group-icon {
