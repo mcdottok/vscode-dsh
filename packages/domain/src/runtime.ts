@@ -81,6 +81,7 @@ export interface BackendCapabilities {
   readonly subagentModelSelection?: boolean
   /** A continuable child can receive user input while its direct creator is offline. */
   readonly subagentFollowUpWithoutLiveParent?: boolean
+  readonly workspaceArchiveAll?: boolean
   /** Selected exact adapter exposes a real archive restoration operation. */
   readonly sessionRestore?: boolean
   /** Exact adapter exposes alpha171 Job Controller list/follow/kill endpoints. */

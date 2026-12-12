@@ -521,6 +521,10 @@ export function createRequestGateway(deps: RequestGatewayDependencies): RequestG
       await requireCurrentWorkspaceId(request.payload.workspaceId, signal)
       return workspaceUseCases.rename(request.payload.workspaceId, request.payload.name, signal)
     }
+    if (request.type === 'workspace.archiveAllSessions') {
+      await requireCurrentWorkspaceId(request.payload.workspaceId, signal)
+      return workspaceUseCases.archiveAllSessions(request.payload.workspaceId, signal)
+    }
     if (request.type === 'workspace.remove') {
       await requireCurrentWorkspaceId(request.payload.workspaceId, signal)
       const result = await workspaceUseCases.remove(request.payload.workspaceId, signal)

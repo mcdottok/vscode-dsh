@@ -27,6 +27,7 @@ export type SessionCatalogActionMethods = Pick<
   | 'searchSessions'
   | 'renameSession'
   | 'addWorkspaceFolder'
+  | 'archiveWorkspaceSessions'
   | 'renameWorkspace'
   | 'removeWorkspace'
   | 'moveWorkspace'
@@ -91,6 +92,15 @@ export function createSessionCatalogActions(host: SessionCatalogActionHost): Ses
     },
     addWorkspaceFolder: async () => {
       await client.request<unknown>({ type: 'workspace.addFolder', requestId: requestId() })
+    },
+    archiveWorkspaceSessions: async (workspaceId) => {
+      await client.request<unknown>({
+        type: 'workspace.archiveAllSessions',
+        requestId: requestId(),
+        payload: { workspaceId },
+      })
+      await refresh()
+      await loadArchivedSessions()
     },
     renameWorkspace: async (workspaceId, name) => {
       await client.request<unknown>({

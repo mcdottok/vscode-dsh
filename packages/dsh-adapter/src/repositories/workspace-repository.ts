@@ -86,6 +86,20 @@ export class Rc6WorkspaceRepository implements WorkspaceRepository {
     return this.archivedSessionIds.has(sessionId)
   }
 
+  public async archiveAllSessions(workspaceId: string, signal?: AbortSignal): Promise<void> {
+    const value = recordOrUndefined(
+      await callRpc<unknown>(this.transport, 'workspace.archiveAllSessions', { workspaceId }, signal),
+    )
+    if (!isStringArray(value?.archivedSessionIds) || !isStringArray(value?.newlyArchivedSessionIds))
+      throw malformedArchiveResponse()
+    const archived = new Set(value.archivedSessionIds)
+    if (value.newlyArchivedSessionIds.some((id) => !archived.has(id))) throw malformedArchiveResponse()
+    const revision = ++this.mutationRevision
+    for (const id of value.newlyArchivedSessionIds)
+      this.localArchiveChanges.set(id, { revision, archived: true })
+    this.archivedSessionIds = this.applyLocalArchives(value.archivedSessionIds)
+  }
+
   public async archiveSession(sessionId: string, signal?: AbortSignal): Promise<void> {
     const wasArchived = this.archivedSessionIds.has(sessionId)
     this.pendingArchives.add(sessionId)

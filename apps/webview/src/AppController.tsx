@@ -651,6 +651,9 @@ const useAppControllerImpl = () => {
     store.renameWorkspace(workspaceId, name),
   )
   const sessionOnAddWorkspace = useStableCallback((): Promise<void> => store.addWorkspaceFolder())
+  const sessionOnArchiveWorkspace = useStableCallback((workspaceId: string): Promise<void> =>
+    store.archiveWorkspaceSessions(workspaceId),
+  )
   const sessionOnRemoveWorkspace = useStableCallback((workspaceId: string): Promise<void> =>
     store.removeWorkspace(workspaceId),
   )
@@ -818,6 +821,7 @@ const useAppControllerImpl = () => {
         onRename={sessionOnRename}
         onRenameWorkspace={sessionOnRenameWorkspace}
         onAddWorkspace={sessionOnAddWorkspace}
+        onArchiveWorkspace={state.workspaceArchiveAll ? sessionOnArchiveWorkspace : undefined}
         onRemoveWorkspace={sessionOnRemoveWorkspace}
         onMoveWorkspace={sessionOnMoveWorkspace}
         onMoveSession={sessionOnMoveSession}
@@ -838,6 +842,7 @@ const useAppControllerImpl = () => {
       sessionOnOpen,
       sessionOnOpenInEditor,
       sessionOnOpenChange,
+      sessionOnArchiveWorkspace,
       sessionOnRemoveWorkspace,
       sessionOnRename,
       sessionOnRenameWorkspace,
@@ -846,6 +851,7 @@ const useAppControllerImpl = () => {
       state.activeSessionId,
       state.pendingSession,
       state.archivedSessions,
+      state.workspaceArchiveAll,
       state.sessionRestore,
       canDeleteSessions,
       state.permissions,

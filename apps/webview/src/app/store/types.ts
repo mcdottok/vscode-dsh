@@ -183,6 +183,7 @@ export interface AppState extends SessionModelDirectoryState {
   readonly subagentImagePrompts: boolean
   readonly subagentModelSelection?: boolean
   readonly subagentFollowUpWithoutLiveParent?: boolean
+  readonly workspaceArchiveAll?: boolean
   readonly sessionRestore?: boolean
   readonly jobControllerAvailable: boolean
   /** Safe compatibility warning for an unknown/fallback DSH runtime. */
@@ -336,6 +337,7 @@ export interface AppActions {
     ancestors?: readonly SubagentLocation[],
   ): Promise<void>
   renameSession(sessionId: string, title: string): Promise<void>
+  archiveWorkspaceSessions(workspaceId: string): Promise<void>
   renameWorkspace(workspaceId: string, name: string): Promise<void>
   addWorkspaceFolder(): Promise<void>
   removeWorkspace(workspaceId: string): Promise<void>

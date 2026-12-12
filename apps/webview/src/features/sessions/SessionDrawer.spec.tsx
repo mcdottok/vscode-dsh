@@ -116,6 +116,17 @@ describe('DSH workspace navigation posture', () => {
     expect(screen.queryByRole('link', { name: pluginName })).toBeNull()
   })
 
+  it('confirms archiving the entire workspace before dispatch', async () => {
+    const archive = vi.fn<(id: string) => Promise<void>>().mockResolvedValue(undefined)
+    renderDrawer({ onArchiveWorkspace: archive })
+    fireEvent.click(screen.getByRole('button', { name: 'Archive all sessions in Alpha' }))
+    expect(archive).not.toHaveBeenCalled()
+    const dialog = screen.getByRole('alertdialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Archive all sessions' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(archive).toHaveBeenCalledWith('w1')
+  })
+
   it('suppresses native tooltips on workspace and session names', () => {
     renderDrawer()
 

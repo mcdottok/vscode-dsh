@@ -124,6 +124,7 @@ export interface WorkspaceRepository {
   listArchivedSessionIds(signal?: AbortSignal): Promise<readonly string[]>
   create(input: WorkspaceCreateInput, signal?: AbortSignal): Promise<WorkspaceSummary>
   rename(workspaceId: string, name: string, signal?: AbortSignal): Promise<void>
+  archiveAllSessions?(workspaceId: string, signal?: AbortSignal): Promise<void>
   remove(workspaceId: string, signal?: AbortSignal): Promise<void>
   /** Move a workspace before an optional anchor; omitted anchor appends. */
   insertBefore(workspaceId: string, beforeWorkspaceId?: string, signal?: AbortSignal): Promise<void>

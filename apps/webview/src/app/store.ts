@@ -1010,6 +1010,9 @@ export function createAppStore(client = new ProtocolClient(getVsCodeApi())): App
     ...interactionActions,
     ...sessionCatalogActions,
     ...sessionCreationActions,
+    get workspaceArchiveAll() {
+      return state.workspaceArchiveAll === true
+    },
     get sessionRestore() {
       return state.sessionRestore === true
     },

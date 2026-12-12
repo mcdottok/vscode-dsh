@@ -425,10 +425,9 @@ export class AlphaLoopbackApiClient implements DshTransport {
       case 'workspace.delete':
       case 'workspace.insertBefore':
       case 'workspace.insertSessionBefore':
+      case 'workspace.archiveAllSessions':
       case 'workspace.archiveSession':
       case 'workspace.unarchiveSession':
-        // Archive and restore differ only in direction: both take `{sessionId}`
-        // and answer the complete archive set this registry now holds.
         return this.legacyRpc.legacy(
           `workspace/${method.slice('workspace.'.length)}`,
           { request: value },

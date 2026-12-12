@@ -33,6 +33,37 @@ const WORKSPACE = {
   updatedAt: '2026-01-01T00:00:00.000Z',
 }
 
+describe('workspace archive', () => {
+  it('archives by workspace without paging through visible sessions', async () => {
+    const calls: Call[] = []
+    const repo = new Rc6WorkspaceRepository(
+      transportFor(
+        {
+          'workspace.archiveAllSessions': {
+            archivedSessionIds: ['other', 's1', 's2'],
+            newlyArchivedSessionIds: ['s1', 's2'],
+          },
+        },
+        calls,
+      ),
+    )
+    await repo.archiveAllSessions('w1')
+    expect(calls).toEqual([{ method: 'workspace.archiveAllSessions', params: { workspaceId: 'w1' } }])
+    expect(repo.isArchived('s2')).toBe(true)
+    expect(repo.isArchived('other')).toBe(true)
+  })
+
+  it('rejects an inconsistent acknowledgement without changing local state', async () => {
+    const repo = new Rc6WorkspaceRepository(
+      transportFor({
+        'workspace.archiveAllSessions': { archivedSessionIds: ['s1'], newlyArchivedSessionIds: ['s2'] },
+      }),
+    )
+    await expect(repo.archiveAllSessions('w1')).rejects.toMatchObject({ code: 'PROTOCOL_ERROR' })
+    expect(repo.isArchived('s1')).toBe(false)
+  })
+})
+
 describe('Rc6WorkspaceRepository ordering', () => {
   it('reads the pin order and verifies pin and unpin acknowledgements', async () => {
     const calls: Call[] = []

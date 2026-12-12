@@ -1,4 +1,6 @@
+import type { BackendCandidate, BackendCapabilities, BackendEndpoint } from '@dsh-vscode/domain'
 import type { VersionAdapterIdentity } from '../../adapter-base.js'
+import type { AlphaLoopbackApiClientOptions } from '../alpha/transport.js'
 import { Alpha234VersionAdapter } from '../alpha234/adapter.js'
 
 /** dsh-v0.3.0-rc.1 retains the models/catalog and session/follow contracts. */
@@ -9,5 +11,25 @@ export class Rc301VersionAdapter extends Alpha234VersionAdapter {
     protocolVersion: 'rc301',
     compatibilityPriority: 420,
     fallback: false,
+  }
+
+  protected override createTransportOptions(endpoint: BackendEndpoint): AlphaLoopbackApiClientOptions {
+    const options = super.createTransportOptions(endpoint)
+    return {
+      ...options,
+      normalizeErrorCode: (code, details) =>
+        code === 'workspace/sessions-active'
+          ? 'workspace-session-active'
+          : (options.normalizeErrorCode?.(code, details) ?? code),
+    }
+  }
+
+  public override async probe(
+    candidate: BackendCandidate,
+    signal?: AbortSignal,
+  ): Promise<BackendCapabilities | undefined> {
+    const capabilities = await super.probe(candidate, signal)
+    if (capabilities === undefined) return undefined
+    return { ...capabilities, workspaceArchiveAll: capabilities.compatibilityMode === 'exact' }
   }
 }

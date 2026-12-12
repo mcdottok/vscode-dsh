@@ -52,6 +52,12 @@ describe.skipIf(process.env.DSH_LIVE_SMOKE !== '1' || !supportedVersions.include
               ).toBe(true),
             { timeout: 5_000 },
           )
+          if (version === '0.3.0-rc.1') {
+            expect(backend.connection.capabilities.workspaceArchiveAll).toBe(true)
+            if (!backend.workspaces.archiveAllSessions) throw new Error('Missing workspace archive')
+            await backend.workspaces.archiveAllSessions(workspace.id)
+            expect(await backend.workspaces.listArchivedSessionIds()).toContain(session.id)
+          }
         } finally {
           unsubscribe()
           await runtime.stop()

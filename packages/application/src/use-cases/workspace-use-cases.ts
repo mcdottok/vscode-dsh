@@ -20,6 +20,13 @@ export class WorkspaceUseCases {
     return this.backendService.requireBackend().workspaces.rename(workspaceId, name, signal)
   }
 
+  public archiveAllSessions(workspaceId: string, signal?: AbortSignal): Promise<void> {
+    const backend = this.backendService.requireBackend()
+    if (!backend.connection.capabilities.workspaceArchiveAll || !backend.workspaces.archiveAllSessions)
+      throw new Error('This DSH version cannot archive all workspace sessions.')
+    return backend.workspaces.archiveAllSessions(workspaceId, signal)
+  }
+
   public remove(workspaceId: string, signal?: AbortSignal): Promise<void> {
     return this.backendService.requireBackend().workspaces.remove(workspaceId, signal)
   }

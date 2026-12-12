@@ -29,7 +29,7 @@ import { useConversationLayout } from '../../app/ConversationLayoutProvider.js'
 import { useDismissibleLayer } from '../../components/common/useDismissibleLayer.js'
 import { Icon } from '../../ui/Icon.js'
 import { displaySessionTitle } from './session-title.js'
-import { DeleteSessionDialog, RemoveWorkspaceDialog, RenameDialog } from './session-drawer-dialogs.js'
+import { DeleteSessionDialog, WorkspaceActionDialog, RenameDialog } from './session-drawer-dialogs.js'
 import { SessionRow, WorkspaceCard, type WorkspaceDisclosure } from './session-list-rows.js'
 import { SessionListMotion } from './SessionListMotion.js'
 import { useI18n } from '../../i18n.js'
@@ -82,6 +82,7 @@ export interface SessionDrawerProps {
   readonly onRename: (sessionId: string, title: string) => Promise<void>
   readonly onRenameWorkspace: (workspaceId: string, name: string) => Promise<void>
   readonly onAddWorkspace: () => Promise<void>
+  readonly onArchiveWorkspace?: ((workspaceId: string) => Promise<void>) | undefined
   readonly onRemoveWorkspace: (workspaceId: string) => Promise<void>
   readonly onMoveWorkspace: (workspaceId: string, beforeWorkspaceId?: string) => Promise<void>
   readonly onMoveSession: (workspaceId: string, sessionId: string, beforeSessionId?: string) => Promise<void>
@@ -117,7 +118,10 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
   const [renameTarget, setRenameTarget] = useState<RenameTarget>()
   const [renameDraft, setRenameDraft] = useState('')
   const [renameError, setRenameError] = useState<string>()
-  const [removeWorkspace, setRemoveWorkspace] = useState<WorkspaceSummary>()
+  const [workspaceAction, setWorkspaceAction] = useState<{
+    kind: 'remove' | 'archive'
+    workspace: WorkspaceSummary
+  }>()
   const [removeError, setRemoveError] = useState<string>()
   const [archiveError, setArchiveError] = useState<string>()
   const [moveError, setMoveError] = useState<string>()
@@ -235,7 +239,7 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
   }, [mutationBusy])
   const closeRemoveDialog = useCallback((): void => {
     if (mutationBusy) return
-    setRemoveWorkspace(undefined)
+    setWorkspaceAction(undefined)
   }, [mutationBusy])
   const closeDeleteDialog = useCallback((): void => {
     if (mutationBusy) return
@@ -276,7 +280,7 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
     trapFocus: true,
   })
   useDismissibleLayer({
-    open: removeWorkspace !== undefined,
+    open: workspaceAction !== undefined,
     refs: [removeDialogRef],
     onDismiss: closeRemoveDialog,
     trapFocus: true,
@@ -322,7 +326,7 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
 
   const dialogOpen =
     renameTarget !== undefined ||
-    removeWorkspace !== undefined ||
+    workspaceAction !== undefined ||
     (deleteTarget !== undefined && props.canDeleteSessions === true)
   const dialogWasOpen = useRef(false)
   useEffect(() => {
@@ -483,18 +487,31 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
       .finally(() => setMutationBusy(false))
   }
 
-  const confirmRemoveWorkspace = (): void => {
-    if (removeWorkspace === undefined || mutationBusy) return
+  const confirmWorkspaceAction = (): void => {
+    if (workspaceAction === undefined || mutationBusy) return
     setMutationBusy(true)
     setRemoveError(undefined)
-    void props
-      .onRemoveWorkspace(removeWorkspace.id)
+    const { workspace, kind } = workspaceAction
+    const action = kind === 'archive' ? props.onArchiveWorkspace : props.onRemoveWorkspace
+    if (!action) {
+      setWorkspaceAction(undefined)
+      setMutationBusy(false)
+      return
+    }
+    void action(workspace.id)
       .then(() => {
-        setSelectedWorkspaceId((current) => (current === removeWorkspace.id ? undefined : current))
-        setRemoveWorkspace(undefined)
+        if (kind === 'remove')
+          setSelectedWorkspaceId((current) => (current === workspace.id ? undefined : current))
+        setWorkspaceAction(undefined)
       })
       .catch((reason: unknown) => {
-        setRemoveError(reason instanceof Error ? reason.message : t('sessions.workspaceRemoveFailed'))
+        setRemoveError(
+          kind === 'archive'
+            ? t('sessions.archiveAllFailed')
+            : reason instanceof Error
+              ? reason.message
+              : t('sessions.workspaceRemoveFailed'),
+        )
       })
       .finally(() => setMutationBusy(false))
   }
@@ -588,10 +605,19 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
         dialogTriggerRef.current = trigger
         startRename({ kind: 'workspace', id: target.id, title: target.name })
       }}
+      onArchiveAll={
+        props.onArchiveWorkspace === undefined
+          ? undefined
+          : (target, trigger) => {
+              dialogTriggerRef.current = trigger
+              setRemoveError(undefined)
+              setWorkspaceAction({ kind: 'archive', workspace: target })
+            }
+      }
       onRemove={(target, trigger) => {
         dialogTriggerRef.current = trigger
         setRemoveError(undefined)
-        setRemoveWorkspace(target)
+        setWorkspaceAction({ kind: 'remove', workspace: target })
       }}
       onMove={moveWorkspace}
     />
@@ -998,18 +1024,19 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
             />,
             document.body,
           )}
-      {removeWorkspace === undefined || typeof document === 'undefined'
+      {workspaceAction === undefined || typeof document === 'undefined'
         ? null
         : createPortal(
-            <RemoveWorkspaceDialog
-              name={displayWorkspaceName(removeWorkspace.name)}
-              sessionCount={removeWorkspace.sessionCount}
+            <WorkspaceActionDialog
+              archive={workspaceAction.kind === 'archive'}
+              name={displayWorkspaceName(workspaceAction.workspace.name)}
+              sessionCount={workspaceAction.workspace.sessionCount}
               error={removeError}
               busy={mutationBusy}
               titleId={`${panelId}-remove-title`}
               dialogRef={removeDialogRef}
               onCancel={closeRemoveDialog}
-              onConfirm={confirmRemoveWorkspace}
+              onConfirm={confirmWorkspaceAction}
             />,
             document.body,
           )}

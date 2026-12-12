@@ -27,6 +27,7 @@ export function publicState(state: BackendState, output?: readonly ConnectionLog
           ...(state.backend.connectionSource === undefined
             ? {}
             : { connectionSource: state.backend.connectionSource }),
+          ...(state.backend.capabilities.workspaceArchiveAll === true ? { workspaceArchiveAll: true } : {}),
           sessionRestore: state.backend.capabilities.sessionRestore === true,
           jobController: state.backend.capabilities.jobController === true,
           accountLifecycleAvailable: state.backend.capabilities.features.has('account-lifecycle'),

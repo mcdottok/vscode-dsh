@@ -82,7 +82,8 @@ export function RenameDialog({
   )
 }
 
-export function RemoveWorkspaceDialog({
+export function WorkspaceActionDialog({
+  archive,
   name,
   sessionCount,
   error,
@@ -93,6 +94,7 @@ export function RemoveWorkspaceDialog({
   onConfirm,
 }: {
   readonly name: string
+  readonly archive: boolean
   readonly sessionCount: number
   readonly error: string | undefined
   readonly busy: boolean
@@ -113,10 +115,10 @@ export function RemoveWorkspaceDialog({
         tabIndex={-1}
       >
         <h2 id={`${titleId}-remove-title`} className="dsh-session-dialog__title">
-          {t('sessions.removeWorkspaceTitle')}
+          {t(archive ? 'sessions.archiveAllTitle' : 'sessions.removeWorkspaceTitle')}
         </h2>
         <p className="dsh-session-dialog__description">
-          {t('sessions.removeWorkspaceConfirm', {
+          {t(archive ? 'sessions.archiveAllConfirm' : 'sessions.removeWorkspaceConfirm', {
             name: name,
             count: sessionCount,
           })}
@@ -137,7 +139,7 @@ export function RemoveWorkspaceDialog({
             {t('common.cancel')}
           </button>
           <button className="dsh-button dsh-button--danger" type="button" disabled={busy} onClick={onConfirm}>
-            {busy ? t('common.removing') : t('common.remove')}
+            {archive ? t('sessions.archiveAllTitle') : busy ? t('common.removing') : t('common.remove')}
           </button>
         </div>
       </div>

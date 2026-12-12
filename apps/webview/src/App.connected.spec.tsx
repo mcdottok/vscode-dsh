@@ -298,6 +298,7 @@ function storeFor(state: AppState): AppStore {
     openTranscriptContent: vi.fn().mockResolvedValue(undefined),
     openSubagent: vi.fn().mockResolvedValue(undefined),
     renameSession: vi.fn().mockResolvedValue(undefined),
+    archiveWorkspaceSessions: vi.fn().mockResolvedValue(undefined),
     renameWorkspace: vi.fn().mockResolvedValue(undefined),
     addWorkspaceFolder: vi.fn().mockResolvedValue(undefined),
     openSkillDocument: vi.fn().mockResolvedValue(undefined),

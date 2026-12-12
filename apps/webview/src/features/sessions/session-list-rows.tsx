@@ -318,6 +318,7 @@ export interface WorkspaceCardProps {
   readonly busy: boolean
   readonly onSelect: (workspace: WorkspaceSummary) => void
   readonly onRename: (workspace: WorkspaceSummary, trigger: HTMLElement) => void
+  readonly onArchiveAll?: ((workspace: WorkspaceSummary, trigger: HTMLElement) => void) | undefined
   readonly onRemove: (workspace: WorkspaceSummary, trigger: HTMLElement) => void
   readonly onMove: (workspaceId: string, beforeWorkspaceId: string) => void
 }
@@ -330,6 +331,7 @@ export function WorkspaceCard({
   sessionCount,
   busy,
   onSelect,
+  onArchiveAll,
   onRename,
   onMove,
 }: WorkspaceCardProps): ReactElement {
@@ -388,6 +390,18 @@ export function WorkspaceCard({
         <small className="dsh-session-switcher__workspace-count">{sessionCount}</small>
       </button>
       <div className="dsh-session-switcher__workspace-actions">
+        {onArchiveAll === undefined ? null : (
+          <button
+            className="dsh-icon-button"
+            type="button"
+            aria-label={t('sessions.archiveAllWorkspace', { name: displayName })}
+            title={t('sessions.archiveAllTitle')}
+            disabled={busy}
+            onClick={(event) => onArchiveAll(workspace, event.currentTarget)}
+          >
+            <Icon name="archive" />
+          </button>
+        )}
         <button
           className="dsh-icon-button"
           type="button"

@@ -62,6 +62,13 @@ export const sessionRequestSchemas = [
     .strict(),
   z
     .object({
+      type: z.literal('workspace.archiveAllSessions'),
+      ...requestBase,
+      payload: z.object({ workspaceId: id }).strict(),
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal('workspace.remove'),
       ...requestBase,
       payload: z.object({ workspaceId: id }).strict(),
