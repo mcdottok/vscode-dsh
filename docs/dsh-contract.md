@@ -281,7 +281,11 @@ Windows 同机首次连接或手动重试时，遇到可恢复的错误最多额
 
 继续任务由 Host 从 registry 取出目录，在已证明为本机文件系统且目录有效的连接上通过 VS Code 原生新窗口打开项目。Windows 配对连接以本次命名管道握手返回的精确端点作为同机证据。五分钟内的接力记录只保存在 Host Memento，包含目录、会话 ID 和时间；仅新启动并打开匹配目录的 Host 可消费，恢复会话仍经过现有 current-workspace 校验。其他已经打开的窗口不消费新的接力请求，远程目录不被当成本机路径打开。
 
-没有文件夹的窗口默认不创建 Temporary Workspace，显示项目选择和浏览入口；明确点击临时对话后才建立该工作区。空窗口状态栏提供 DSH 入口，启动激活只注册入口，不会因此启动 DSH 服务。跨窗口接力与远程环境仍待用户现场验证，不标为 DONE。
+### 未分组与固定目录
+
+[session.create 固定源码](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/packages/api/session-controller/src/commands.ts) 接受互斥的 `workspaceId` 和 `cwd`。对照 [rc172](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.1.7-rc.2/packages/api/session-controller/src/commands.ts)、[rc212](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.1-rc.2/packages/api/session-controller/src/commands.ts) 和 [rc222](https://github.com/deepseek-ai/deepseek-harness/blob/ddac96760b6edf8fa0fe17cbdcf0b512f4c12b2c/packages/api/session-controller/src/commands.ts)，在 Rc172SessionRepository 及其派生仓储启用按目录创建。其他仓储拒绝不支持的创建方式。成员关系以 [客户端树使用的注册表](https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/packages/client/ui-workspace/src/client/tree.ts) 为准，目录相同不构成归属。
+
+Host 为已验证的本机连接生成不透明目录标识，发送时复核目录、信任和注册状态。只在显式注册时创建工作区。没有文件夹时使用扩展存储下的独立目录，不恢复或清理旧临时工作区。外部目录中的未分组会话需要本机确认。固定项按 VS Code 工作区和连接来源保存，固定其他项目不会授权访问当前编辑器。取消固定后保留已打开会话的停止、拒绝审批与撤回队列操作。跨窗口接力与桌面端联动待现场验证。
 
 ### Windows Desktop 本机配对
 
