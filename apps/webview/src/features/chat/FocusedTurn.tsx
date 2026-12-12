@@ -39,7 +39,7 @@ export function FocusedTurn(props: {
   const { node, context } = props
   const content = useMemo(() => splitFocusedContent(node.nodes), [node.nodes])
   const lastProcess = content.findLast((part) => part.kind === 'process')
-  const live = node.live === true
+  const live = node.live === true && props.interrupted !== true
   // The footer describes the original closing reply, regardless of display segments.
   const answerActions = props.footerInTail === true ? null : renderAnswerActions(node.answer, context)
   const answerUsage = props.footerInTail === true ? null : renderAnswerUsage(node.answer, context)
@@ -122,7 +122,8 @@ export function FocusedTurn(props: {
       ]
   return (
     <section className="dsh-focused-turn" data-turn={node.turn} data-process-live={live}>
-      {children}
+      {/* Stopped and failed turns can end without a closing reply or a finish header. */}
+      <FinishedTurnContext.Provider value={!live}>{children}</FinishedTurnContext.Provider>
       {produced}
       {footer}
     </section>
@@ -179,9 +180,7 @@ function FocusedTurnFold(props: {
         <DisclosureChevron expanded={open} />
       </button>
       <AnimatedDisclosure id={bodyId} open={open} className="dsh-focused-turn__disclosure">
-        <div className="dsh-focused-turn__finish-body">
-          <FinishedTurnContext.Provider value={true}>{segments}</FinishedTurnContext.Provider>
-        </div>
+        <div className="dsh-focused-turn__finish-body">{segments}</div>
       </AnimatedDisclosure>
     </div>
   )

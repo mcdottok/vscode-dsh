@@ -110,6 +110,35 @@ describe('focused conversation interactions', () => {
     expect(view.container.querySelector('.dsh-timeline__canvas--virtualized')).toBeNull()
   })
 
+  it.each(['aborted', 'interrupted', 'error'] as const)(
+    'folds detailed reasoning when reopening work after %s without a closing reply',
+    (reason) => {
+      localStorage.setItem('dsh-webview-reasoning', 'detailed')
+      const source: TimelineNode[] = [
+        nodes[0]!,
+        {
+          kind: 'assistant-message',
+          id: 'partial',
+          turn: 1,
+          step: 1,
+          markdown: '',
+          streaming: false,
+          reasoning: { markdown: 'Checking details', streaming: false },
+        },
+        nodes[2]!,
+        { kind: 'turn-terminal', id: 'stop', turn: 1, sequence: 3, reason },
+      ]
+      const view = render(session('standard', source))
+      const processToggle = view.container.querySelector('button.dsh-focused-turn__summary')!
+      expect(processToggle.getAttribute('aria-expanded')).toBe('false')
+      fireEvent.click(processToggle)
+      const inner = view.container.querySelector('.dsh-timeline__reasoning-toggle')!
+      expect(inner.getAttribute('aria-expanded')).toBe('false')
+      fireEvent.click(inner)
+      expect(inner.getAttribute('aria-expanded')).toBe('true')
+    },
+  )
+
   it('keeps detailed reasoning folded when reopening a completed turn', () => {
     localStorage.setItem('dsh-webview-reasoning', 'detailed')
     const message = {
