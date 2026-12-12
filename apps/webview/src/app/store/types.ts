@@ -340,6 +340,7 @@ export interface AppActions {
   archiveWorkspaceSessions(workspaceId: string): Promise<void>
   renameWorkspace(workspaceId: string, name: string): Promise<void>
   addWorkspaceFolder(): Promise<void>
+  revealWorkspace(workspaceId: string): Promise<void>
   removeWorkspace(workspaceId: string): Promise<void>
   moveWorkspace(workspaceId: string, beforeWorkspaceId?: string): Promise<void>
   moveSession(workspaceId: string, sessionId: string, beforeSessionId?: string): Promise<void>

@@ -69,6 +69,13 @@ export const sessionRequestSchemas = [
     .strict(),
   z
     .object({
+      type: z.literal('workspace.reveal'),
+      ...requestBase,
+      payload: z.object({ workspaceId: id }).strict(),
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal('workspace.remove'),
       ...requestBase,
       payload: z.object({ workspaceId: id }).strict(),

@@ -12,22 +12,27 @@ export interface MenuPoint {
   readonly y: number
 }
 
-interface SessionActionsMenuProps {
+interface MenuProps {
   readonly trigger: RefObject<HTMLButtonElement | null>
   readonly anchor: MenuPoint | 'button'
   readonly title: string
-  readonly sessionId: string
   readonly onClose: () => void
   readonly onRename: ((trigger: HTMLElement) => void) | undefined
-  readonly actions: RowActions | undefined
-  readonly archived: boolean
   readonly archiveLabel: string
-  readonly onArchive: (() => void) | undefined
+  readonly onArchive: ((trigger: HTMLElement) => void) | undefined
   readonly onDelete: ((trigger: HTMLElement) => void) | undefined
 }
 
+type SessionActionsMenuProps = MenuProps &
+  (
+    | { readonly sessionId: string; readonly actions: RowActions | undefined; readonly archived: boolean }
+    | { readonly onReveal: (() => void) | undefined }
+  )
+
 export function SessionActionsMenu(props: SessionActionsMenuProps): ReactElement {
-  const { trigger, anchor, onClose, onRename, actions, onDelete } = props
+  const { trigger, anchor, onClose, onRename, onDelete, onArchive } = props
+  const workspace = 'onReveal' in props
+  const actions = workspace ? undefined : props.actions
   const { t } = useI18n()
   const point = useRef<HTMLSpanElement>(null)
   const menu = useRef<HTMLDivElement>(null)
@@ -143,7 +148,10 @@ export function SessionActionsMenu(props: SessionActionsMenuProps): ReactElement
         className="dsh-session-actions-menu"
         role="menu"
         aria-label={t('sessions.more', { title: props.title })}
-        onContextMenu={(event) => event.preventDefault()}
+        onContextMenu={(event) => {
+          event.preventDefault()
+          event.stopPropagation()
+        }}
         onMouseOver={(event) => {
           if (
             event.target instanceof Element &&
@@ -185,11 +193,15 @@ export function SessionActionsMenu(props: SessionActionsMenuProps): ReactElement
             role="menuitem"
             type="button"
             tabIndex={-1}
-            aria-label={t('sessions.rename', { title: props.title })}
+            aria-label={
+              workspace
+                ? t('sessions.renameWorkspace', { name: props.title })
+                : t('sessions.rename', { title: props.title })
+            }
             onClick={() => choose(onRename)}
           >
             <Icon name="edit" />
-            {t('sessions.renameTitle')}
+            {t(workspace ? 'sessions.workspaceRenameAction' : 'sessions.renameTitle')}
           </button>
         )}
         {actions?.canFork && (
@@ -203,29 +215,38 @@ export function SessionActionsMenu(props: SessionActionsMenuProps): ReactElement
             {t('sessions.fork')}
           </button>
         )}
-        <button
-          role="menuitem"
-          type="button"
-          tabIndex={-1}
-          onClick={(event) => {
-            const button = event.currentTarget
-            void writeClipboard(props.sessionId).then(
-              (success) => {
-                setCopied(success)
-                if (button.isConnected && document.activeElement === document.body)
-                  button.focus({ preventScroll: true })
-              },
-              () => setCopied(false),
-            )
-          }}
-        >
-          <Icon name={copied ? 'check' : 'copy'} />
-          <span aria-live="polite">
-            {copied === undefined
-              ? t('sessions.copyId')
-              : t(copied ? 'message.copied' : 'message.copyFailed')}
-          </span>
-        </button>
+        {workspace ? (
+          props.onReveal && (
+            <button role="menuitem" type="button" tabIndex={-1} onClick={() => choose(props.onReveal!)}>
+              <Icon name="folder-open" />
+              {t('timeline.showInFolder')}
+            </button>
+          )
+        ) : (
+          <button
+            role="menuitem"
+            type="button"
+            tabIndex={-1}
+            onClick={(event) => {
+              const button = event.currentTarget
+              void writeClipboard(props.sessionId).then(
+                (success) => {
+                  setCopied(success)
+                  if (button.isConnected && document.activeElement === document.body)
+                    button.focus({ preventScroll: true })
+                },
+                () => setCopied(false),
+              )
+            }}
+          >
+            <Icon name={copied ? 'check' : 'copy'} />
+            <span aria-live="polite">
+              {copied === undefined
+                ? t('sessions.copyId')
+                : t(copied ? 'message.copied' : 'message.copyFailed')}
+            </span>
+          </button>
+        )}
         {actions && actions.targets.length > 0 && (
           <button
             ref={move}
@@ -243,29 +264,33 @@ export function SessionActionsMenu(props: SessionActionsMenuProps): ReactElement
             <Icon name="chevron-right" />
           </button>
         )}
-        {props.onArchive && (
+        {onArchive && (
           <>
             <div role="separator" />
-            <button role="menuitem" tabIndex={-1} type="button" onClick={() => choose(props.onArchive!)}>
-              <Icon name={props.archived ? 'archive-restore' : 'archive'} />
+            <button role="menuitem" tabIndex={-1} type="button" onClick={() => choose(onArchive)}>
+              <Icon name={!workspace && props.archived ? 'archive-restore' : 'archive'} />
               {props.archiveLabel}
             </button>
           </>
         )}
         {onDelete && (
           <>
-            {!props.onArchive && <div role="separator" />}
+            {(workspace || !onArchive) && <div role="separator" />}
             <button
               role="menuitem"
               type="button"
               tabIndex={-1}
               className="dsh-session-actions-menu__delete"
-              aria-label={t('sessions.delete', { title: props.title })}
+              aria-label={
+                workspace
+                  ? t('sessions.removeWorkspace', { name: props.title })
+                  : t('sessions.delete', { title: props.title })
+              }
               onClick={() => choose(onDelete)}
             >
               <Icon name="trash" />
-              {t('sessions.deleteTitle')}
-              {plugin}
+              {t(workspace ? 'sessions.removeWorkspaceTitle' : 'sessions.deleteTitle')}
+              {!workspace && plugin}
             </button>
           </>
         )}

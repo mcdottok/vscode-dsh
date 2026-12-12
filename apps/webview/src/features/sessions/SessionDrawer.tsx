@@ -83,6 +83,7 @@ export interface SessionDrawerProps {
   readonly onRenameWorkspace: (workspaceId: string, name: string) => Promise<void>
   readonly onAddWorkspace: () => Promise<void>
   readonly onArchiveWorkspace?: ((workspaceId: string) => Promise<void>) | undefined
+  readonly onRevealWorkspace?: (workspaceId: string) => Promise<void>
   readonly onRemoveWorkspace: (workspaceId: string) => Promise<void>
   readonly onMoveWorkspace: (workspaceId: string, beforeWorkspaceId?: string) => Promise<void>
   readonly onMoveSession: (workspaceId: string, sessionId: string, beforeSessionId?: string) => Promise<void>
@@ -614,6 +615,15 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
               setWorkspaceAction({ kind: 'archive', workspace: target })
             }
       }
+      onReveal={
+        props.onRevealWorkspace &&
+        (() => {
+          setMoveError(undefined)
+          void props
+            .onRevealWorkspace?.(workspace.id)
+            .catch(() => setMoveError(t('sessions.workspaceRevealFailed')))
+        })
+      }
       onRemove={(target, trigger) => {
         dialogTriggerRef.current = trigger
         setRemoveError(undefined)
@@ -1030,7 +1040,6 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
             <WorkspaceActionDialog
               archive={workspaceAction.kind === 'archive'}
               name={displayWorkspaceName(workspaceAction.workspace.name)}
-              sessionCount={workspaceAction.workspace.sessionCount}
               error={removeError}
               busy={mutationBusy}
               titleId={`${panelId}-remove-title`}

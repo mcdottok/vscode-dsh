@@ -302,6 +302,7 @@ function storeFor(state: AppState): AppStore {
     renameWorkspace: vi.fn().mockResolvedValue(undefined),
     addWorkspaceFolder: vi.fn().mockResolvedValue(undefined),
     openSkillDocument: vi.fn().mockResolvedValue(undefined),
+    revealWorkspace: vi.fn().mockResolvedValue(undefined),
     removeWorkspace: vi.fn().mockResolvedValue(undefined),
     moveWorkspace: vi.fn().mockResolvedValue(undefined),
     moveSession: vi.fn().mockResolvedValue(undefined),

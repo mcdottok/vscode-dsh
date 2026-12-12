@@ -119,7 +119,8 @@ describe('DSH workspace navigation posture', () => {
   it('confirms archiving the entire workspace before dispatch', async () => {
     const archive = vi.fn<(id: string) => Promise<void>>().mockResolvedValue(undefined)
     renderDrawer({ onArchiveWorkspace: archive })
-    fireEvent.click(screen.getByRole('button', { name: 'Archive all sessions in Alpha' }))
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for Alpha' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Archive all sessions' }))
     expect(archive).not.toHaveBeenCalled()
     const dialog = screen.getByRole('alertdialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Archive all sessions' }))
@@ -166,7 +167,8 @@ describe('DSH workspace navigation posture', () => {
     expect(parent.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(within(parent).getByText('Beta'))
     expect(parent.getAttribute('aria-expanded')).toBe('true')
-    fireEvent.click(screen.getByRole('button', { name: 'Rename workspace Alpha' }))
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for Alpha' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename workspace Alpha' }))
     expect(child.getAttribute('aria-expanded')).toBe('false')
   })
 
@@ -484,9 +486,9 @@ describe('SessionDrawer', () => {
     expect(screen.getAllByText('Default workspace')).toHaveLength(2)
     expect(screen.getByText('My named workspace')).toBeDefined()
     expect(screen.queryByText('default-workspace')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Rename workspace Default workspace' })).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for Default workspace' }))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Rename workspace Default workspace' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename workspace Default workspace' }))
     const dialog = screen.getByRole('dialog', { name: 'Rename workspace' })
     const input = within(dialog).getByLabelText('Workspace name')
     if (!(input instanceof HTMLInputElement)) throw new Error('Workspace name field is not an input.')
@@ -908,14 +910,28 @@ describe('SessionDrawer', () => {
     expect(screen.getByText('Another session in this workspace already uses this name.')).toBeDefined()
   })
 
-  it('keeps workspace removal out of the session browser while preserving rename', () => {
-    const onRemoveWorkspace = vi.fn()
-    renderDrawer({ onRemoveWorkspace })
-    expect(screen.queryByRole('button', { name: 'Remove workspace Alpha' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Add folder to workspace' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Rename workspace Alpha' })).toBeDefined()
-    fireEvent.keyDown(document, { key: 'Escape' })
+  it('reveals the selected workspace and requires confirmation before removing it', async () => {
+    const onRemoveWorkspace = vi.fn().mockResolvedValue(undefined)
+    const onRevealWorkspace = vi.fn().mockResolvedValue(undefined)
+    renderDrawer({ onRemoveWorkspace, onRevealWorkspace })
+    const more = screen.getByRole('button', { name: 'More actions for Alpha' })
+    fireEvent.click(more)
+    expect(screen.queryByRole('menuitem', { name: /Archive all/ })).toBeNull()
+    expect(screen.queryByText('Copy session ID')).toBeNull()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Show in folder' }))
+    expect(onRevealWorkspace).toHaveBeenCalledWith('w1')
+    const remove = (): HTMLElement => {
+      fireEvent.click(more)
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Delete workspace Alpha' }))
+      return screen.getByRole('alertdialog', { name: 'Delete workspace' })
+    }
+    fireEvent.click(within(remove()).getByRole('button', { name: 'Cancel' }))
     expect(onRemoveWorkspace).not.toHaveBeenCalled()
+    const dialog = within(remove())
+    expect(dialog.getByText(/Ungrouped/)).toBeDefined()
+    fireEvent.click(dialog.getByRole('button', { name: 'Delete workspace' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(onRemoveWorkspace).toHaveBeenCalledWith('w1')
   })
 
   it('dismisses the switcher on Escape and returns focus to its trigger', () => {

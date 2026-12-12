@@ -92,6 +92,7 @@ describe('workspace trust route classification', () => {
       'interaction.permission.respond',
       'settings.mutate',
       'workspace.archiveAllSessions',
+      'workspace.reveal',
       'workspace.remove',
       'session.export',
     ]

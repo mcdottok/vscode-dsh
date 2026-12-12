@@ -318,6 +318,7 @@ export interface WorkspaceCardProps {
   readonly busy: boolean
   readonly onSelect: (workspace: WorkspaceSummary) => void
   readonly onRename: (workspace: WorkspaceSummary, trigger: HTMLElement) => void
+  readonly onReveal: (() => void) | undefined
   readonly onArchiveAll?: ((workspace: WorkspaceSummary, trigger: HTMLElement) => void) | undefined
   readonly onRemove: (workspace: WorkspaceSummary, trigger: HTMLElement) => void
   readonly onMove: (workspaceId: string, beforeWorkspaceId: string) => void
@@ -332,14 +333,23 @@ export function WorkspaceCard({
   busy,
   onSelect,
   onArchiveAll,
+  onRemove,
+  onReveal,
   onRename,
   onMove,
 }: WorkspaceCardProps): ReactElement {
   const { t } = useI18n()
+  const moreRef = useRef<HTMLButtonElement>(null)
+  const [menu, setMenu] = useState<MenuPoint | 'button' | null>(null)
   const displayName = workspaceDisplayName(workspace.name, t)
   return (
     <div
       className={`dsh-session-switcher__workspace${selected ? ' dsh-session-switcher__workspace--active' : ''}`}
+      onContextMenu={(event) => {
+        if (busy) return
+        event.preventDefault()
+        setMenu(event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : 'button')
+      }}
       draggable={sorting === 'manual'}
       title={sorting === 'manual' ? t('sessions.dragWorkspace') : undefined}
       onDragStart={(event) => {
@@ -390,29 +400,33 @@ export function WorkspaceCard({
         <small className="dsh-session-switcher__workspace-count">{sessionCount}</small>
       </button>
       <div className="dsh-session-switcher__workspace-actions">
-        {onArchiveAll === undefined ? null : (
-          <button
-            className="dsh-icon-button"
-            type="button"
-            aria-label={t('sessions.archiveAllWorkspace', { name: displayName })}
-            title={t('sessions.archiveAllTitle')}
-            disabled={busy}
-            onClick={(event) => onArchiveAll(workspace, event.currentTarget)}
-          >
-            <Icon name="archive" />
-          </button>
-        )}
         <button
+          ref={moreRef}
           className="dsh-icon-button"
           type="button"
-          aria-label={t('sessions.renameWorkspace', { name: displayName })}
-          title={t('sessions.renameWorkspaceTitle')}
+          aria-label={t('sessions.more', { title: displayName })}
+          title={t('app.moreActions')}
+          aria-haspopup="menu"
+          aria-expanded={menu !== null}
           disabled={busy}
-          onClick={(event) => onRename(workspace, event.currentTarget)}
+          onClick={() => setMenu(menu ? null : 'button')}
         >
-          <Icon name="edit" />
+          <Icon name="more" />
         </button>
       </div>
+      {menu && !busy && (
+        <SessionActionsMenu
+          trigger={moreRef}
+          anchor={menu}
+          title={displayName}
+          onClose={() => setMenu(null)}
+          onRename={(trigger) => onRename(workspace, trigger)}
+          onReveal={onReveal}
+          archiveLabel={t('sessions.archiveAllTitle')}
+          onArchive={onArchiveAll && ((trigger) => onArchiveAll(workspace, trigger))}
+          onDelete={(trigger) => onRemove(workspace, trigger)}
+        />
+      )}
     </div>
   )
 }

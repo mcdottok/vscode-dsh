@@ -525,6 +525,19 @@ export function createRequestGateway(deps: RequestGatewayDependencies): RequestG
       await requireCurrentWorkspaceId(request.payload.workspaceId, signal)
       return workspaceUseCases.archiveAllSessions(request.payload.workspaceId, signal)
     }
+    if (request.type === 'workspace.reveal') {
+      const workspace = (await listCurrentWorkspaces(signal)).find(
+        (item) => item.id === request.payload.workspaceId,
+      )
+      if (!workspace?.path)
+        throw new AppError({
+          code: 'PERMISSION_DENIED',
+          message: 'Workspace folder unavailable.',
+          retryable: false,
+        })
+      await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(workspace.path))
+      return
+    }
     if (request.type === 'workspace.remove') {
       await requireCurrentWorkspaceId(request.payload.workspaceId, signal)
       const result = await workspaceUseCases.remove(request.payload.workspaceId, signal)

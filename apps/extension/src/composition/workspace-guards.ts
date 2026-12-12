@@ -31,6 +31,7 @@ export function requiresTrustedWorkspace(type: WebviewRequest['type']): boolean 
   switch (type) {
     case 'workspace.rename':
     case 'workspace.archiveAllSessions':
+    case 'workspace.reveal':
     case 'workspace.remove':
     case 'workspace.move':
     case 'session.move':
