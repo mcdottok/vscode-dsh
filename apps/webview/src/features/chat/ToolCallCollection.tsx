@@ -267,6 +267,9 @@ const ToolCardView = memo(function ToolCardView(props: ToolCardViewProps): React
             setShowChildren(!showChildren)
           }}
         >
+          <span className="dsh-timeline__tool-group-icon" aria-hidden="true">
+            <ToolGroupIcon tools={childTools} />
+          </span>
           <span className="dsh-timeline__tool-group-count">{childTools.length}</span>
           <ContentFlow as="span" variant="truncate" className="dsh-timeline__tool-group-latest">
             {props.translate('timeline.toolSubcalls')} · {childSummary}

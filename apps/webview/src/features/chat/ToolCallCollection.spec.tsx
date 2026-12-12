@@ -235,7 +235,9 @@ describe('ToolCallCollection', () => {
       />,
     )
     const summary = screen.getByRole('button', { name: /Nested tool calls/ })
-    expect(summary.textContent).toContain('2')
+    expect(summary.querySelector('[data-tool-icon]')).not.toBeNull()
+    expect(summary.querySelector('.dsh-timeline__tool-group-count')?.textContent).toBe('2')
+    expect(summary.querySelector('.dsh-disclosure-chevron')).not.toBeNull()
     expect(container.querySelector('[data-subcalls]')).toBeNull()
     fireEvent.click(summary)
     expect(container.querySelectorAll('[data-subcalls] [data-tool-call-id]').length).toBe(2)

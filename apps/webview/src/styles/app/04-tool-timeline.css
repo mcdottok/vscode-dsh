@@ -756,7 +756,7 @@ button.dsh-timeline__turn-terminal-title:focus-visible {
   padding: 0;
 }
 
-.dsh-timeline__tool-group > .dsh-timeline__tool-group-summary {
+:is(.dsh-timeline__tool-group, .dsh-timeline__tool-call) > .dsh-timeline__tool-group-summary {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr) auto;
   align-items: center;
@@ -795,8 +795,8 @@ button.dsh-timeline__turn-terminal-title:focus-visible {
   text-align: center;
 }
 
-.dsh-timeline__tool-group > .dsh-timeline__tool-group-summary:hover,
-.dsh-timeline__tool-group > .dsh-timeline__tool-group-summary:focus-visible {
+:is(.dsh-timeline__tool-group, .dsh-timeline__tool-call) > .dsh-timeline__tool-group-summary:hover,
+:is(.dsh-timeline__tool-group, .dsh-timeline__tool-call) > .dsh-timeline__tool-group-summary:focus-visible {
   color: var(--dsh-text);
   background: var(--dsh-surface-hover);
 }
