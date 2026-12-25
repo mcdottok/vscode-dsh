@@ -25,6 +25,7 @@ import { cacheHitRate } from '@dsh-vscode/timeline'
 import { formatDshErrorMessage } from './app/friendly-error.js'
 import { StatsLine } from './features/chat/StatsLine.js'
 import { SidebarCostMeter } from './features/sessions/SidebarCostMeter.js'
+import { usePageDirectory } from './features/plugin-pages/PluginPages.js'
 import { SessionDrawer } from './features/sessions/SessionDrawer.js'
 import { useWideSidebarViewport } from './features/sessions/useWideSidebarViewport.js'
 import { useScheduleSessionActions } from './app/useScheduleSessionActions.js'
@@ -911,6 +912,12 @@ const useAppControllerImpl = () => {
       state.accountSessionExpired,
     ],
   )
+  const pageEntries = usePageDirectory(
+    store,
+    state,
+    sidebarAccountVisible || state.drawer === 'pluginPage',
+    locale,
+  )
   const [pluginsRequested, setPluginsRequested] = useState(false)
   if (pluginsRequested && state.drawer !== 'settings') setPluginsRequested(false)
   const openPlugins = useStableCallback((): void => {
@@ -920,6 +927,9 @@ const useAppControllerImpl = () => {
   const sessionControl = useMemo(
     () => (
       <SessionDrawer
+        pageEntries={pageEntries}
+        activePageRef={state.drawer === 'pluginPage' ? state.pluginPage?.entry.ref : undefined}
+        onPluginPage={(entry) => store.openPluginPage(entry)}
         onPlugins={openPlugins}
         onAutomations={() => store.setDrawer('schedules')}
         browseWorkspaces={store.workspaceBrowser}
@@ -982,6 +992,8 @@ const useAppControllerImpl = () => {
     [
       store,
       openPlugins,
+      pageEntries,
+      state.pluginPage?.entry.ref,
       timelineOnOpenLink,
       state.accountProfileDetails?.accountScopeRevision,
       deletionCheckKey,

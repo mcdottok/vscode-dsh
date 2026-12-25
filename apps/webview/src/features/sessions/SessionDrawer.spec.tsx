@@ -240,6 +240,35 @@ describe('DSH workspace navigation posture', () => {
     expect(onOpenChange).toHaveBeenLastCalledWith(false)
   })
 
+  it('exposes keyboard-focusable native plugin pages without opening a chat', () => {
+    const onOpen = vi.fn(),
+      onCreate = vi.fn(),
+      onPluginPage = vi.fn()
+    const entry = { moduleName: '@example/activity', ref: 'test', title: 'Activity' }
+    renderDrawer({
+      open: true,
+      presentation: 'sidebar',
+      sidebarDocked: true,
+      onPlugins: vi.fn(),
+      onAutomations: vi.fn(),
+      pageEntries: [entry],
+      activePageRef: entry.ref,
+      onPluginPage,
+      onOpen,
+      onCreate,
+    })
+    const link = within(screen.getByRole('group', { name: 'Plugin pages' })).getByRole('button', {
+      name: 'Activity',
+    })
+    link.focus()
+    expect(document.activeElement).toBe(link)
+    expect(link.getAttribute('aria-current')).toBe('page')
+    expect(link.getAttribute('aria-haspopup')).toBe('dialog')
+    fireEvent.click(link)
+    expect(onPluginPage).toHaveBeenCalledWith(entry)
+    expect(onOpen).not.toHaveBeenCalled()
+    expect(onCreate).not.toHaveBeenCalled()
+  })
   it('opens plugins and automations from the focused sidebar', () => {
     const onPlugins = vi.fn(),
       onAutomations = vi.fn()

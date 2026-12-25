@@ -1,3 +1,4 @@
+import { buildSync } from 'esbuild'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { resolve } from 'node:path'
@@ -6,6 +7,20 @@ export default defineConfig({
   // Extension assets live below a Webview resource URI, never at the origin root.
   base: './',
   plugins: [react()],
+  // A private React root and module loader, serialized exclusively for sandboxed srcdoc.
+  define: {
+    __DSH_PLUGIN_BOOTSTRAP__: JSON.stringify(
+      buildSync({
+        entryPoints: [resolve(import.meta.dirname, 'src/features/plugin-pages/bootstrap.ts')],
+        platform: 'browser',
+        bundle: true,
+        write: false,
+        minify: true,
+        format: 'iife',
+        target: 'es2022',
+      }).outputFiles[0]!.text,
+    ),
+  },
   resolve: {
     alias: [
       // markdown-it-texmath is CommonJS and reaches KaTeX through

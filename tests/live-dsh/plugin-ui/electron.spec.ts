@@ -1,3 +1,4 @@
+import { testCompanion } from './companion.js'
 import { spawn } from 'node:child_process'
 import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -25,8 +26,16 @@ it.skipIf(
         }),
       )
       const script = (name: string): string => resolve('tests/live-dsh/plugin-ui', name + '.ts')
+      const inner = await build({
+        entryPoints: [script('frame')],
+        platform: 'browser',
+        bundle: true,
+        minify: true,
+        write: false,
+      })
       await build({
-        entryPoints: [script('frame'), script('outer')],
+        entryPoints: [script('outer')],
+        define: { __DSH_PLUGIN_BOOTSTRAP__: JSON.stringify(inner.outputFiles[0]!.text) },
         bundle: true,
         minify: true,
         outdir: folder,
@@ -42,6 +51,7 @@ it.skipIf(
         plugins: [createImportMetaUrlPlugin()],
         format: 'cjs',
       })
+      const observer = await testCompanion(folder)
       await new Promise<void>((accept, reject) => {
         const child = spawn(
           executable,
@@ -60,7 +70,7 @@ it.skipIf(
             windowsHide: true,
             stdio: ['ignore', 'pipe', 'pipe'],
             timeout: 105000,
-            env: { ...process.env, DSH_UI_NODE: process.execPath },
+            env: { ...process.env, DSH_UI_NODE: process.execPath, DSH_TEST_OBSERVER: observer },
           },
         )
         // VS Code may print unrelated account, path and network diagnostics. Keep only a test failure code.

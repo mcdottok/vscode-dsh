@@ -1,0 +1,300 @@
+import { randomUUID } from 'node:crypto'
+import {
+  isLoopbackEndpoint,
+  isPageJson,
+  isPagePath,
+  pluginLocalizedText,
+  type PluginPageCall,
+  type PluginPageCandidate,
+  type PluginPageRepository,
+  type PluginRepository,
+  type PluginBundleRepository,
+} from '@dsh-vscode/domain'
+import type { AlphaLoopbackApiClientOptions } from '../alpha/transport.js'
+import { assertValidEndpoint } from '../../transport-internal.js'
+
+type Connection = Pick<AlphaLoopbackApiClientOptions, 'endpoint' | 'fetch' | 'authCookie'>
+interface ClientModule {
+  moduleName: string
+  revision: string
+  path: string
+  ref: string
+  immediate: boolean
+}
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+const unavailable = (): Error => new Error('Plugin page unavailable')
+
+/** Web boot graph is not a capability grant. Discard config, isolation and all supplied URLs. */
+export function pageModules(graph: unknown): ClientModule[] {
+  if (
+    !record(graph) ||
+    !record(graph.release) ||
+    graph.release.version !== '0.3.0-rc.5' ||
+    !Array.isArray(graph.entries) ||
+    graph.entries.length > 4096
+  )
+    throw unavailable()
+  const modules = new Map<string, ClientModule>()
+  const seen = new Set<string>()
+  for (const row of graph.entries as unknown[]) {
+    if (!record(row) || typeof row.id !== 'string') continue
+    const id = row.id
+    if (seen.has(id)) {
+      modules.delete(id)
+      continue
+    }
+    seen.add(id)
+    if (
+      id.length > 214 ||
+      !/^(?:@[a-z0-9_-]+\/)?[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/u.test(id) ||
+      (row.immediately !== undefined && typeof row.immediately !== 'boolean') ||
+      !Array.isArray(row.inject) ||
+      !row.inject.includes('@deepseek-ai/dsh-client-ui-layout') ||
+      typeof row.rev !== 'string' ||
+      !/^[a-f0-9]{12}$/u.test(row.rev)
+    )
+      continue
+    const path = 'plugins/??' + id + '/client.js&rev=' + row.rev
+    if (row.url === path)
+      modules.set(id, {
+        moduleName: id,
+        revision: row.rev,
+        path: '/' + path,
+        ref: randomUUID(),
+        immediate: row.immediately === true,
+      })
+  }
+  return [...modules.values()]
+}
+
+export async function readPageResource(response: Response, mime: string, limit: number): Promise<string> {
+  const reader = response.body?.getReader()
+  if (!reader) throw unavailable()
+  try {
+    if (
+      response.status !== 200 ||
+      response.redirected ||
+      response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== mime
+    )
+      throw unavailable()
+    const decoder = new TextDecoder('utf-8', { fatal: true })
+    let result = ''
+    for (;;) {
+      const part = await reader.read()
+      if (part.done) return result + decoder.decode()
+      limit -= part.value.byteLength
+      if (limit < 0) throw unavailable()
+      result += decoder.decode(part.value, { stream: true })
+    }
+  } finally {
+    try {
+      await reader.cancel()
+    } finally {
+      reader.releaseLock()
+    }
+  }
+}
+
+interface Generation {
+  abort: AbortController
+  modules: Promise<ClientModule[]>
+  issued: Map<string, string>
+}
+
+export class Rc305PluginPages implements PluginPageRepository {
+  private current: Generation | undefined
+  private closed = false
+  public constructor(
+    private readonly connection: Connection,
+    private readonly follow: (signal: AbortSignal) => AsyncGenerator<unknown>,
+    private readonly inventory: PluginRepository['inventory'],
+    private readonly invalidate: () => void,
+    private readonly bundles?: Pick<PluginBundleRepository, 'listBundles'>,
+  ) {
+    assertValidEndpoint(connection.endpoint)
+  }
+
+  private generation(): Generation {
+    if (
+      this.closed ||
+      !isLoopbackEndpoint(this.connection.endpoint) ||
+      !this.connection.authCookie?.(this.connection.endpoint)
+    )
+      throw unavailable()
+    if (this.current) return this.current
+    const abort = new AbortController()
+    const stream = this.follow(abort.signal)
+    abort.signal.addEventListener(
+      'abort',
+      () => {
+        void stream.return(undefined).catch(() => undefined)
+      },
+      { once: true },
+    )
+    const timeout = setTimeout(() => abort.abort(), 8000)
+    const modules = stream
+      .next()
+      .then((first) => {
+        if (first.done || !record(first.value) || first.value.type !== 'baseline') throw unavailable()
+        const rows = pageModules(first.value.graph)
+        // Every graph replacement, rebuild, malformed increment and stream end revokes all handles.
+        void stream.next().then(
+          () => this.revoke(abort, true),
+          () => this.revoke(abort, true),
+        )
+        return rows
+      })
+      .catch(() => {
+        this.revoke(abort, false)
+        throw unavailable()
+      })
+      .finally(() => clearTimeout(timeout))
+    this.current = { abort, modules, issued: new Map() }
+    return this.current
+  }
+  private revoke(abort: AbortController, notify: boolean): void {
+    if (this.current?.abort !== abort) return
+    this.current = undefined
+    abort.abort()
+    if (notify && !this.closed) this.invalidate()
+  }
+  public dispose(): void {
+    this.closed = true
+    if (this.current) this.revoke(this.current.abort, false)
+  }
+
+  public async list(locale: string, signal?: AbortSignal): Promise<PluginPageCandidate[]> {
+    const gen = this.generation()
+    const combined = bounded(gen, signal)
+    const [rows, inventory, installed] = await Promise.all([
+      gen.modules,
+      this.inventory(combined),
+      this.bundles?.listBundles(combined).catch(() => []),
+    ])
+    combined.throwIfAborted()
+    const issued = new Map<string, string>()
+    const entries = rows
+      .flatMap((client) => {
+        const { moduleName, immediate } = client
+        const bundle = installed?.find(
+          (item) =>
+            item.installed && item.enabled && item.rows.some((plugin) => plugin.moduleName === moduleName),
+        )
+        if (!immediate && !bundle) return []
+        const matches = inventory.entries.filter((entry) => entry.moduleName === moduleName)
+        const row = matches[0]
+        if (matches.length !== 1 || !row?.enabled || row.fiberPhase !== 'active') return []
+        if (gen.issued.get(client.ref) !== row.entryId) client.ref = randomUUID()
+        const ref = client.ref
+        issued.set(ref, row.entryId)
+        const title = pluginLocalizedText(
+          row.meta?.title ?? bundle?.title,
+          locale === 'zh' ? 'zh-CN' : locale,
+        )
+        const icon = row.meta?.icon ?? bundle?.icon
+        return [
+          {
+            moduleName,
+            ref,
+            ...(title && title.length <= 100 && !/[\\/:<>\p{C}]/u.test(title) ? { title } : {}),
+            ...(icon &&
+            icon.length <= 65536 &&
+            /^data:image\/(?:png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/u.test(icon)
+              ? { icon }
+              : {}),
+          },
+        ]
+      })
+      .slice(0, 32)
+    gen.issued = issued
+    return entries
+  }
+  private async active(
+    ref: string,
+    signal?: AbortSignal,
+  ): Promise<{ row: ClientModule; combined: AbortSignal; cookie: string }> {
+    const gen = this.current
+    if (!gen) throw unavailable()
+    const combined = bounded(gen, signal)
+    const row = (await gen.modules).find((item) => item.ref === ref)
+    if (!row || !gen.issued.has(ref)) throw unavailable()
+    const matches = (await this.inventory(combined)).entries.filter(
+      (entry) => entry.moduleName === row.moduleName,
+    )
+    const entry = matches[0]
+    if (
+      matches.length !== 1 ||
+      !entry?.enabled ||
+      entry.fiberPhase !== 'active' ||
+      entry.entryId !== gen.issued.get(ref)
+    ) {
+      gen.issued.delete(ref)
+      throw unavailable()
+    }
+    const cookie = this.connection.authCookie?.(this.connection.endpoint)
+    combined.throwIfAborted()
+    if (!cookie) throw unavailable()
+    return { row, combined, cookie }
+  }
+  public async source(ref: string, signal?: AbortSignal): Promise<string> {
+    const { row, combined, cookie } = await this.active(ref, signal)
+    const response = await this.connection.fetch(new URL(row.path, this.connection.endpoint.baseUrl), {
+      signal: combined,
+      redirect: 'error',
+      headers: { Cookie: cookie },
+    })
+    const source = await readPageResource(response, 'text/javascript', 1024 * 1024)
+    combined.throwIfAborted()
+    if (!source || hasPrivateValue(source, cookie, this.connection.endpoint.baseUrl)) throw unavailable()
+    return source
+  }
+  public async invoke(ref: string, call: PluginPageCall, signal?: AbortSignal): Promise<string> {
+    if (
+      !isPagePath(call.path) ||
+      (call.method !== 'GET' &&
+        (call.method !== 'POST' || !isPageJson(call.body, 65536) || Buffer.byteLength(call.body) > 65536))
+    )
+      throw unavailable()
+    const { row, combined, cookie } = await this.active(ref, signal)
+    const url = new URL('/__vscode_dsh/plugin-page/v1', this.connection.endpoint.baseUrl)
+    const headers = {
+      Cookie: cookie,
+      'X-Dsh-Module': row.moduleName,
+      'X-Dsh-Revision': row.revision,
+      'X-Dsh-Path': call.path,
+    }
+    const options = { redirect: 'error', signal: combined } as const
+    // The private receipt binds this call to a particular registration. Never fetch the requested path.
+    const grant = await this.connection.fetch(url, { ...options, headers })
+    const receipt = await readPageResource(grant, 'text/plain', 36)
+    if (!/^[a-f0-9-]{36}$/u.test(receipt)) throw unavailable()
+    combined.throwIfAborted()
+    const response = await this.connection.fetch(url, {
+      ...options,
+      method: call.method,
+      headers: { ...headers, 'X-Dsh-Grant': receipt, 'Content-Type': 'application/json' },
+      ...(call.method === 'POST' ? { body: call.body } : {}),
+    })
+    const json = await readPageResource(response, 'application/json', 262144)
+    combined.throwIfAborted()
+    if (!isPageJson(json, 262144)) throw unavailable()
+    const canonical = JSON.stringify(JSON.parse(json) as unknown)
+    if (hasPrivateValue(canonical, cookie, this.connection.endpoint.baseUrl) || canonical.includes(receipt))
+      throw unavailable()
+    return canonical
+  }
+}
+
+function hasPrivateValue(text: string, cookie: string, origin: string): boolean {
+  if (text.includes(origin) || text.includes(cookie)) return true
+  return cookie.split(';').some((pair) => {
+    const value = pair.slice(pair.indexOf('=') + 1).trim()
+    return value.length > 0 && text.includes(value)
+  })
+}
+
+function bounded(gen: Generation, signal?: AbortSignal): AbortSignal {
+  return AbortSignal.any([gen.abort.signal, AbortSignal.timeout(10000), ...(signal ? [signal] : [])])
+}

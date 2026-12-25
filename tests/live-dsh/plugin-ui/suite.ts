@@ -1,21 +1,17 @@
 import * as vscode from 'vscode'
-import { randomBytes, createHash } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { planCount, SampleGate } from './fixture.js'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { sample, withSample, type SampleBackend } from './runtime.js'
 
-function hash(script: string): string {
-  return "'sha256-" + createHash('sha256').update(script).digest('base64') + "'"
-}
-
-function documentHtml(script: string, nonce: string, inner?: string): string {
+function documentHtml(script: string, nonce: string): string {
   const rule = "'nonce-" + nonce + "'"
   const csp =
     "default-src 'none'; frame-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; style-src-attr 'unsafe-inline'; style-src-elem " +
     rule +
     '; script-src ' +
-    (inner === undefined ? rule : hash(script) + ' ' + hash(inner))
+    rule
   return (
     '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' +
     csp +
@@ -28,10 +24,7 @@ function documentHtml(script: string, nonce: string, inner?: string): string {
 }
 
 async function exercise(backend: SampleBackend, write: boolean): Promise<void> {
-  const [outer, frame] = await Promise.all(
-    ['outer.js', 'frame.js'].map((file) => readFile(join(__dirname, file), 'utf8')),
-  )
-  if (!outer || !frame) throw new Error('Missing test scripts')
+  const outer = await readFile(join(__dirname, 'outer.js'), 'utf8')
   const panel = vscode.window.createWebviewPanel('probe', 'Plugin UI probe', vscode.ViewColumn.One, {
     enableScripts: true,
     localResourceRoots: [],
@@ -52,25 +45,19 @@ async function exercise(backend: SampleBackend, write: boolean): Promise<void> {
       stage = 'ready'
       await view.postMessage({
         source: backend.bundle,
-        html: documentHtml(frame, nonce, backend.bundle),
         id: sample,
-        write,
       })
       return
     }
-    if (
-      (message === 'loaded' && stage === 'ready') ||
-      (message === 'isolated' && stage === 'loaded') ||
-      (message === 'mounted' && stage === 'isolated')
-    ) {
+    if ((message === 'loaded' && stage === 'ready') || (message === 'isolated' && stage === 'loaded')) {
       stage = message
       return
     }
-    if (stage === 'mounted' && message === 'done' && gate.complete()) {
+    if (stage === 'isolated' && message === 'done' && gate.complete()) {
       resolve()
       return
     }
-    if (stage !== 'mounted') throw new Error('Unexpected frame event at ' + stage)
+    if (stage !== 'isolated' && stage !== 'loaded') throw new Error('Unexpected frame event at ' + stage)
     const reply = await gate.request(message)
     await view.postMessage(reply)
   }

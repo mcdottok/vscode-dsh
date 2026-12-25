@@ -1,10 +1,8 @@
-import { mountMain } from './compat.js'
+import '../../../apps/webview/src/features/plugin-pages/bootstrap.js'
+import { mountMain } from '../../../apps/webview/src/features/plugin-pages/compat.js'
 
-const nonce = document.currentScript instanceof HTMLScriptElement ? (document.currentScript.nonce ?? '') : ''
-const failed = (): void => parent.postMessage({ type: 'failed' }, '*')
-window.addEventListener('error', failed)
-window.addEventListener('unhandledrejection', failed)
-
+const directFetch = window.fetch.bind(window)
+const failed = (): void => parent.postMessage('failed', '*')
 async function waitFor(check: () => boolean): Promise<void> {
   for (let attempt = 0; attempt < 100; attempt++) {
     if (check()) return
@@ -13,7 +11,7 @@ async function waitFor(check: () => boolean): Promise<void> {
   throw new Error('No rendered result')
 }
 
-async function run(port: MessagePort, source: string, id: string, write: boolean): Promise<void> {
+async function run(): Promise<void> {
   if (Reflect.has(window, 'acquireVsCodeApi') || Reflect.has(window, 'require') || self.origin !== 'null')
     throw new Error('Unexpected authority')
   let denied = false
@@ -23,43 +21,44 @@ async function run(port: MessagePort, source: string, id: string, write: boolean
     denied = true
   }
   if (!denied) throw new Error('DOM')
-  const direct = await fetch('data:text/plain,blocked').then(
+  const direct = await directFetch('data:text/plain,blocked').then(
     () => true,
     () => false,
   )
   if (direct) throw new Error('CSP')
-  port.postMessage('isolated')
-  let sequence = 0
-  const pending = new Map<number, (reply: string) => void>()
-  port.onmessage = ({ data }: MessageEvent<{ seq: number; json: string }>) => {
-    pending.get(data.seq)?.(data.json)
-    pending.delete(data.seq)
+
+  parent.postMessage('isolated', '*')
+  await waitFor(() => !!document.querySelector('.kf-field-name input'))
+  const write = ![...document.querySelectorAll('.kf-card b')].some((el) => el.textContent === 'UI probe')
+  const card = document.querySelector('.kf-card')
+  if (!card || getComputedStyle(card).display !== 'flex' || card.getBoundingClientRect().height === 0)
+    throw new Error('Style')
+  if (write) {
+    const input = document.querySelector('.kf-field-name input')
+    const save = [...document.querySelectorAll('button')].find((button) => button.textContent === '保存计划')
+    if (!(input instanceof HTMLInputElement) || !save) throw new Error('Form')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'UI probe')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    save.click()
   }
-  window.fetch = (input: RequestInfo | URL, init: RequestInit = {}) =>
-    new Promise((resolve, reject) => {
-      if (typeof input !== 'string' || pending.size > 3) throw new Error('Unsupported request')
-      const seq = ++sequence
-      const timer = window.setTimeout(() => {
-        pending.delete(seq)
-        reject(new Error('Timeout'))
-      }, 6000)
-      pending.set(seq, (json) => {
-        window.clearTimeout(timer)
-        resolve(new Response(json, { headers: { 'content-type': 'application/json' } }))
-      })
-      const base = new URL(document.baseURI).pathname.replace(/\/+$/u, '')
-      const path = base && input.startsWith(base + '/') ? input.slice(base.length) : input
-      port.postMessage({ seq, path, method: init.method ?? 'GET', body: init.body ?? null })
-    })
-  // srcdoc inherits the parent's stylesheet restrictions. Authorize only style elements in this frame.
-  const create = document.createElement.bind(document)
-  document.createElement = new Proxy(create, {
-    apply(target, receiver, args: [string]) {
-      const node = Reflect.apply(target, receiver, args)
-      if (node instanceof HTMLStyleElement) node.nonce = nonce
-      return node
-    },
-  })
+  await waitFor(() =>
+    [...document.querySelectorAll('.kf-card b')].some((el) => el.textContent === 'UI probe'),
+  )
+
+  parent.postMessage('done', '*')
+}
+window.addEventListener(
+  'message',
+  ({ source, data }: MessageEvent<{ probe: boolean }>) => {
+    if (source !== parent || data.probe) return
+    void run().catch(failed)
+  },
+  { once: true },
+)
+
+// Exercise deliberate startup failures before the page is loaded.
+function exerciseFailures(): void {
   // A failing apply must release its effects before the next registration in this realm.
   let released = false
   let rejected = false
@@ -107,50 +106,5 @@ async function run(port: MessagePort, source: string, id: string, write: boolean
     }
     if (!refused) throw new Error('Unexpected support')
   }
-  const dispose = mountMain(
-    id,
-    (load) => {
-      Object.defineProperty(window, '__ModuleLoader__', { value: { load } })
-      const script = create('script')
-      script.nonce = nonce
-      script.textContent = source
-      document.head.append(script)
-      script.remove()
-    },
-    failed,
-  )
-  try {
-    port.postMessage('mounted')
-    await waitFor(() => !!document.querySelector('.kf-field-name input'))
-    const card = document.querySelector('.kf-card')
-    if (!card || getComputedStyle(card).display !== 'flex' || card.getBoundingClientRect().height === 0)
-      throw new Error('Style')
-    if (write) {
-      const input = document.querySelector('.kf-field-name input')
-      const save = [...document.querySelectorAll('button')].find(
-        (button) => button.textContent === '保存计划',
-      )
-      if (!(input instanceof HTMLInputElement) || !save) throw new Error('Form')
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'UI probe')
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-      await new Promise((resolve) => setTimeout(resolve, 50))
-      save.click()
-    }
-    await waitFor(() =>
-      [...document.querySelectorAll('.kf-card b')].some((el) => el.textContent === 'UI probe'),
-    )
-  } finally {
-    dispose()
-  }
-  port.postMessage('done')
-  port.close()
 }
-
-window.addEventListener(
-  'message',
-  ({ source, ports, data }: MessageEvent<{ source: string; id: string; write: boolean }>) => {
-    if (source !== parent || !ports[0]) return
-    void run(ports[0], data.source, data.id, data.write).catch(failed)
-  },
-  { once: true },
-)
+exerciseFailures()

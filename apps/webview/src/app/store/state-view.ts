@@ -37,6 +37,8 @@ export const STATE_VIEW_KEYS_B = [
   'permissionPresets',
   'newSessionPermissionPresets',
   'commands',
+  'pageDirectory',
+  'pluginPage',
   'pluginInventoryRevision',
   'pluginInstallProgress',
   'pluginInstallOperation',

@@ -1,37 +1,64 @@
+import { runPage, type PageSender } from '../../../apps/webview/src/features/plugin-pages/sandbox.js'
 declare function acquireVsCodeApi(): { postMessage: (value: unknown) => void }
 const host = acquireVsCodeApi()
-const frame = document.createElement('iframe')
-const channel = new MessageChannel()
-frame.sandbox.add('allow-scripts')
-frame.referrerPolicy = 'no-referrer'
-frame.title = 'DSH UI probe'
-frame.width = '360'
-frame.height = '640'
-channel.port1.onmessage = (event: MessageEvent<unknown>) => {
-  if (event.data === 'done') {
-    frame.remove()
-    channel.port1.close()
+const pending = new Map<number, (json: string) => void>()
+const controller = new AbortController()
+const fail = (): void => host.postMessage('failed')
+async function exercise(source: string, moduleName: string): Promise<void> {
+  const entry = { ref: crypto.randomUUID(), moduleName }
+  const send: PageSender = (request) => {
+    if (request.type === 'plugin.page.source') return Promise.resolve({ kind: 'source', source })
+    if (request.type === 'plugin.page.close') return Promise.resolve({ kind: 'closed' })
+    if (request.type !== 'plugin.page.call') throw new Error('Unexpected')
+    const { seq, call } = request.payload
+    return new Promise((resolve) => {
+      pending.set(seq, (json) => resolve({ kind: 'data', json }))
+      host.postMessage({
+        seq,
+        method: call.method,
+        path: call.path,
+        body: call.method === 'POST' ? call.body : null,
+      })
+    })
   }
-  host.postMessage(event.data)
+  const registered = await runPage(entry, 'zh', send, controller.signal)
+  if (registered.title !== '健身打卡' || !registered.iconPath || document.querySelector('iframe'))
+    throw new Error('Missing slot or retained probe')
+  host.postMessage('loaded')
+  const container = document.getElementById('root')!
+  container.style.height = '640px'
+  container.style.width = '360px'
+  await runPage(registered, 'zh', send, controller.signal, {
+    container,
+    view: crypto.randomUUID(),
+    dismiss: fail,
+    status: (value) => {
+      if (value !== 'ready') fail()
+    },
+  })
 }
 window.addEventListener('message', (event: MessageEvent<unknown>) => {
-  if (event.source !== null && event.source === frame.contentWindow) {
-    host.postMessage('failed')
+  if (
+    event.source !== null &&
+    event.source === document.querySelector('iframe')?.contentWindow &&
+    event.origin === 'null'
+  ) {
+    if (event.data === 'done') {
+      controller.abort()
+      if (document.querySelector('iframe')) return fail()
+    }
+    if (event.data === 'isolated' || event.data === 'done' || event.data === 'failed')
+      host.postMessage(event.data)
     return
   }
   if (event.origin !== self.origin || event.origin === 'null') return
-  if (
-    typeof event.data === 'object' &&
-    event.data !== null &&
-    'html' in event.data &&
-    typeof event.data.html === 'string'
-  ) {
-    frame.onload = () => {
-      host.postMessage('loaded')
-      frame.contentWindow?.postMessage(event.data, '*', [channel.port2])
-    }
-    frame.srcdoc = event.data.html
-    document.body.append(frame)
-  } else channel.port1.postMessage(event.data)
+  const data = event.data
+  if (!data || typeof data !== 'object') return
+  if ('source' in data && typeof data.source === 'string' && 'id' in data && typeof data.id === 'string')
+    void exercise(data.source, data.id).catch(fail)
+  if ('seq' in data && typeof data.seq === 'number' && 'json' in data && typeof data.json === 'string') {
+    pending.get(data.seq)?.(data.json)
+    pending.delete(data.seq)
+  }
 })
 host.postMessage('ready')

@@ -559,6 +559,7 @@ export function withoutConnectionScopedSurfaces(state: AppState): AppState {
   const pending = state.pendingSession
   return {
     ...withoutPresetSelection,
+    pageDirectory: undefined,
     subagentFollowUpWithoutLiveParent: false,
     unreadCompletedSessionIds: new Set(),
     // Only reuse a session created by an earlier send on the same connection.

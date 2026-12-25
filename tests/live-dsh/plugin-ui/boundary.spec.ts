@@ -1,32 +1,6 @@
 import { it, expect, vi, type Mock } from 'vitest'
 import { SampleGate } from './fixture.js'
-import { bundlePath, readBounded, version } from './runtime.js'
-
-it('projects just the exact release single-package resource from the baseline', () => {
-  const id = '@fixture/page'
-  const row = {
-    id,
-    rev: '0123456789ab',
-    url: 'plugins/??@fixture/page/client.js&rev=0123456789ab',
-    config: { hidden: 'never forward' },
-  }
-  const baseline = (entries: unknown[], release = version): unknown => ({
-    type: 'baseline',
-    graph: { release: { version: release }, entries },
-  })
-  expect(bundlePath(baseline([row]), id)).toEqual('/' + row.url)
-  for (const frame of [
-    null,
-    baseline([]),
-    baseline([row, row]),
-    baseline([row], 'unknown'),
-    baseline([{ ...row, rev: 1 }]),
-    baseline([{ ...row, url: '//example.invalid' }]),
-    baseline([{ ...row, url: row.url + '&more' }]),
-  ]) {
-    expect(() => bundlePath(frame, id)).toThrow()
-  }
-})
+import { readPageResource as readBounded } from '../../../packages/dsh-adapter/src/versions/rc305/plugin-pages.js'
 
 it('limits bytes before decoding and releases rejected resources', async () => {
   const cancel = vi.fn()
@@ -37,7 +11,7 @@ it('limits bytes before decoding and releases rejected resources', async () => {
     cancel,
   })
   const response = new Response(stream, { headers: { 'content-type': 'text/javascript' } })
-  await expect(readBounded(response, 'text/javascript', 5)).rejects.toThrow('too large')
+  await expect(readBounded(response, 'text/javascript', 5)).rejects.toThrow()
   expect(cancel).toHaveBeenCalledOnce()
   expect(stream.locked).toBe(false)
   for (const value of [

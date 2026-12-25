@@ -1,65 +1,15 @@
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { AlphaLoopbackApiClient } from '../../../packages/dsh-adapter/src/versions/alpha/transport.js'
-import { adapterOptions, startManagedRuntime } from '../harness.js'
+import { readPageResource } from '../../../packages/dsh-adapter/src/versions/rc305/plugin-pages.js'
+import { planCount } from './fixture.js'
+import { startManagedRuntime } from '../harness.js'
 
 export const sample = '@langdex/dsh-keep-fit'
 export const version = '0.3.0-rc.5'
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
-// rc305 packages/client/hmr/src/types.ts and packages/client/modules/src/index.ts.
-// Never use a server-provided URL directly, or pass graph config to the client.
-export function bundlePath(frame: unknown, moduleName: string): string {
-  if (!record(frame) || frame.type !== 'baseline' || !record(frame.graph)) throw new Error('Missing baseline')
-  const { release, entries } = frame.graph
-  if (
-    !record(release) ||
-    release.version !== version ||
-    !Array.isArray(entries) ||
-    entries.length > 4096 ||
-    !/^(?:@[a-z0-9-]+\/)?[a-z0-9-]+$/u.test(moduleName)
-  )
-    throw new Error('Unsupported client graph')
-  if (moduleName.length > 214) throw new Error('Invalid module name')
-  const rows: unknown[] = entries.filter((row: unknown) => record(row) && row.id === moduleName)
-  const row = rows[0]
-  if (rows.length !== 1 || !record(row) || typeof row.rev !== 'string' || !/^[a-f0-9]{12}$/u.test(row.rev))
-    throw new Error('Missing or ambiguous module')
-  const path = 'plugins/??' + moduleName + '/client.js&rev=' + row.rev
-  if (row.url !== path) throw new Error('Unexpected bundle reference')
-  return '/' + path
-}
-
-export async function readBounded(response: Response, mime: string, limit: number): Promise<string> {
-  const reader = response.body?.getReader()
-  if (!reader) throw new Error('Missing response')
-  try {
-    if (
-      response.status !== 200 ||
-      response.redirected ||
-      response.headers.get('content-type')?.split(';')[0] !== mime
-    )
-      throw new Error('Invalid response type or status: ' + String(response.status))
-    const decoder = new TextDecoder('utf-8', { fatal: true })
-    let result = ''
-    for (;;) {
-      const part = await reader.read()
-      if (part.done) return result + decoder.decode()
-      limit -= part.value.byteLength
-      if (limit < 0) throw new Error('Response too large')
-      result += decoder.decode(part.value, { stream: true })
-    }
-  } finally {
-    try {
-      await reader.cancel()
-    } finally {
-      reader.releaseLock()
-    }
-  }
 }
 
 export interface SampleBackend {
@@ -84,7 +34,16 @@ export async function withSample(check: Check, reopen?: Check): Promise<void> {
     await mkdir(target, { recursive: true })
     for (const file of ['package.json', 'index.js', 'client.js', 'icon.svg'])
       await copyFile(join(source, file), join(target, file))
-    await writeFile(patchFile, '- insert:\n    - id: ui-probe\n      name: "' + sample + '"\n')
+    const observer = process.env.DSH_TEST_OBSERVER
+    if (!observer) throw new Error('Missing test companion')
+    await writeFile(
+      patchFile,
+      '- insert:\n    - id: observer\n      name: "' +
+        observer.replaceAll('\\', '/') +
+        '"\n    - id: ui-probe\n      name: "' +
+        sample +
+        '"\n',
+    )
     await exerciseRuntime(home, patchFile, check)
     if (reopen) await exerciseRuntime(home, patchFile, reopen)
   } finally {
@@ -110,39 +69,55 @@ async function exerciseRuntime(home: string, patchFile: string, check: Check): P
     const inventory = await backend.plugins.inventory()
     if (
       !inventory.entries.some(
+        (row) => row.moduleName.endsWith('test-companion.mjs') && row.fiberPhase === 'active',
+      )
+    )
+      throw new Error(
+        'Companion not active ' +
+          String(inventory.entries.find((row) => row.moduleName.endsWith('test-companion.mjs'))?.fiberPhase),
+      )
+    if (
+      !inventory.entries.some(
         (row) => row.moduleName === sample && row.enabled && row.fiberPhase === 'active',
       )
     )
       throw new Error('Sample not active')
-    const transport = new AlphaLoopbackApiClient({ ...adapterOptions({ value: cookie }), endpoint })
-    let path: string
-    try {
-      const stream = transport.openRemoteStream('pluginEvents/follow', {}, AbortSignal.timeout(8000))
-      try {
-        path = bundlePath((await stream.next()).value, sample)
-      } finally {
-        await stream.return(undefined)
-      }
-    } finally {
-      await transport.close()
-    }
-    const request = (route: string, body?: string): Promise<Response> =>
-      fetch(endpoint.baseUrl + route, {
-        method: body === undefined ? 'GET' : 'POST',
-        headers: { cookie, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-        ...(body === undefined ? {} : { body }),
-        redirect: 'error',
-        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(5000)]),
-      })
-    const bundle = await readBounded(await request(path), 'text/javascript', 1024 * 1024)
-    // Test fixture only. No path, headers or destination supplied by plugin code.
-    const state = async (): Promise<string> =>
-      readBounded(await request('/dsh-keep-fit-api/state'), 'application/json', 256 * 1024)
-    const save = async (body: string): Promise<string> =>
-      readBounded(await request('/dsh-keep-fit-api/plan.save', body), 'application/json', 256 * 1024)
-    const info = async (): Promise<string> =>
-      readBounded(await request('/dsh-keep-fit-api/plugin.info'), 'application/json', 8192)
+    const repo = backend.pluginPages
+    if (!repo) throw new Error('No installed adapter capability')
+    const page = (await repo.list('zh-CN')).find((row) => row.moduleName === sample)
+    if (!page) throw new Error('No active page candidate')
+    const bundle = await repo.source(page.ref)
+    const denied = await repo.invoke(page.ref, { method: 'GET', path: '/dsh-keep-fit-api/other' }).then(
+      () => false,
+      () => true,
+    )
+    if (!denied) throw new Error('Cross-plugin nested route was admitted')
+    const state = (): Promise<string> =>
+      repo.invoke(page.ref, { method: 'GET', path: '/dsh-keep-fit-api/state' })
+    const info = (): Promise<string> =>
+      repo.invoke(page.ref, { method: 'GET', path: '/dsh-keep-fit-api/plugin.info' })
+    const save = (body: string): Promise<string> =>
+      repo.invoke(page.ref, { method: 'POST', path: '/dsh-keep-fit-api/plan.save', body })
+    const original = async (): Promise<string> =>
+      readPageResource(
+        await fetch(endpoint.baseUrl + '/dsh-keep-fit-api/state', {
+          headers: { cookie },
+          redirect: 'error',
+          signal: AbortSignal.any([abort.signal, AbortSignal.timeout(5000)]),
+        }),
+        'application/json',
+        262144,
+      )
+    const shadow = await fetch(endpoint.baseUrl + '/dsh-keep-fit-api/other', {
+      headers: { cookie },
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000),
+    })
+    if ((await readPageResource(shadow, 'application/json', 256)) !== '{"fixture":true}')
+      throw new Error('Shadow fixture absent')
     await check({ bundle, state, save, info })
+    if (planCount(await original()) !== planCount(await state()))
+      throw new Error('Original plugin state differs')
   } finally {
     abort.abort()
     await runtime.stop()
