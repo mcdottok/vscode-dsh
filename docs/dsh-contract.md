@@ -265,6 +265,16 @@ DSH `0.2.2-rc.5` 的 [`account/getBalance` Remote 方法](https://github.com/dee
 
 Session V4 版本探测从支持账号的适配器发布 `account-lifecycle` 能力。自 [DSH `0.2.2-rc.2`](https://github.com/deepseek-ai/deepseek-harness/blob/ddac96760b6edf8fa0fe17cbdcf0b512f4c12b2c/packages/credentials/deepseek-account/src/index.ts) 起，`account/watch` 返回带 `type` 和 `state` 的更新。凭据变更时扩展作废旧的余额快照和在途结果，再读取已打开的账号详情。该版本移除了旧的奖励通知读取与确认方法，扩展在此版本家族将旧通知入口视作不可用，奖励钱包仍从 `getBalance` 读取。
 
+### 插件 Web 客户端与路由归属
+
+PG-02 核对 [dsh-v0.3.0-rc.5](https://github.com/deepseek-ai/deepseek-harness/tree/42235f1263a2e7bd2e07617d27f498dcbb77a261)。以下能力仅适用于提供相应服务的实例。
+
+- `pluginInventory/list` 提供 Loader 条目、启用状态、fiber 阶段及可选展示元数据。客户端目录另见 `packages/client/hmr/src/plugin-events.ts` 的 `pluginEvents/follow`。认证流的首帧为 `baseline`，后续 `graph` 整体替换目录，`rebuilt` 使指定模块失效。流结束、断线和换代也应撤销旧引用。
+- `packages/client/modules/src/index.ts` 的 `graphFor` 按 Peer 产生 Web 模块图。条目包含包名、相对单模块引用和修订号，可能包含配置。仅同名的已启用活动条目可作为候选，无法唯一关联时应隐藏。此版本的单模块引用为 `plugins/??<包名>/client.js&rev=<修订号>`。修订号来自文件元数据，仅用于失效。模块图不能证明存在独立的 `main` 页面，也不能证明 HTTP 权限。
+- `packages/host/webserver/src/index.ts` 中 `WebServer.register` 将原始路由对象写入 exact 或 prefix 表，没有绑定 Loader 身份。`match` 优先精确匹配，再取最长前缀。宽前缀内可能命中其他插件的路由。`readResource` 对 handler 返回 404，对非 GET/HEAD 请求返回 405。已连接的 API 通道也不保证提供 Web 资源和独立 handler。
+
+通用页面仍缺按调用方验证的路由授权。最小补充是由 DSH 在注册时绑定实际 Loader 实例和路由生命周期，插件显式声明允许页面调用的方法、子路径与可公开的 JSON 字段。配套可提供独立、版本化、仅限已认证 owner 的打开、调用和撤销操作。打开时绑定 Peer、活动条目与模块修订，调用时在 DSH 端原子核对最终匹配路由和授权，转发前后限制数据并丢弃响应头，停用、更新或断线即撤销。仅有 API 的通道还需按同一绑定读取单模块资源。扩展不得根据包名、脚本文本或请求成功推断归属。
+
 ### 已发送编辑器选区与文本附件预览
 
 扩展发送的文本附件沿用自身的 `Attached file: …` / `End of attached file: …` 成对包裹，不改变上游接口。新选区在正文内使用 `DSH editor selection v1` 元数据保存完整工作区相对路径及起止行列，不保存绝对路径或运行时身份；Adapter 校验路径和范围后恢复正文及导航链接。名称附带从 1 开始的行号范围，末尾位于下一行行首时不计入该行。普通消息不解析为附件，不从同名文件猜测来源。

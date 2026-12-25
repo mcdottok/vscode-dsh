@@ -125,6 +125,8 @@ export async function startManagedRuntime(options?: {
   /** Exact alpha212 web CLI trust fence; test-owned proxy authority only. */
   readonly trustedHost?: string
   readonly requestedRuntime?: string
+  /** The VS Code test host runs on Electron. Use the invoking test runner's Node for CLI scripts. */
+  readonly nodeExecutable?: string
   readonly runtimeVersion?: string
   /** A fixture-owned isolated home used when the live test seeds DSH state. */
   readonly dshHome?: string
@@ -160,6 +162,7 @@ export async function startManagedRuntime(options?: {
         ],
         cwd,
         environment,
+        options?.nodeExecutable,
       ),
     managedPort: () => port,
     workingDirectory: () => workspace,
@@ -367,20 +370,21 @@ export function spawnManagedChild(
   args: readonly string[],
   cwd?: string,
   environment?: NodeJS.ProcessEnv,
+  nodeExecutable = process.execPath,
 ): SpawnedChild {
   const childEnvironment = { ...process.env, ...(environment ?? {}) }
   const shim = resolveWindowsShim(
     executable,
     process.platform === 'win32' ? 'windows' : 'linux',
     (filePath) => readFileSync(filePath, 'utf8'),
-    { nodeExecutable: process.execPath },
+    { nodeExecutable },
   )
   // A source-built DSH checkout exposes its CLI as a JavaScript entry rather
   // than an executable shim. Launch that entry with the test runner's Node
   // directly; keep shell=false and preserve the exact CLI argument vector.
   const javascriptEntry = /\.(?:c|m)?js$/iu.test(executable)
   const resolved =
-    shim ?? (javascriptEntry ? { executable: process.execPath, prefixArgs: [executable] } : undefined)
+    shim ?? (javascriptEntry ? { executable: nodeExecutable, prefixArgs: [executable] } : undefined)
   const child: ChildProcess = spawnChild(
     resolved?.executable ?? executable,
     resolved === undefined ? [...args] : [...resolved.prefixArgs, ...args],
