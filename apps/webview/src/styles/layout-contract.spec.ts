@@ -94,6 +94,82 @@ describe('Conversation interaction dock', () => {
   })
 })
 
+describe('Goal and task text', () => {
+  it('wraps long timeline goal titles in full beside their status pill', () => {
+    const rowRule = cssRule(appStyles, '.dsh-timeline__goal-row')
+    expect(rowRule).toContain('display: grid;')
+    expect(rowRule).toContain('grid-template-columns: minmax(0, 1fr) auto;')
+    expect(rowRule).toContain('align-items: start;')
+    expect(rowRule).toContain('min-width: 0;')
+    const titleRule = cssRule(appStyles, '.dsh-timeline__goal-title')
+    expect(titleRule).not.toContain('-webkit-line-clamp')
+    expect(titleRule).not.toContain('text-overflow: ellipsis;')
+    expect(effective(appStyles, '.dsh-timeline__goal-title', 'overflow')).toBe('visible')
+    expect(effective(appStyles, '.dsh-timeline__goal-title', 'white-space')).toBe('normal')
+    expect(effective(appStyles, '.dsh-timeline__goal-title', 'overflow-wrap')).toBe('anywhere')
+  })
+
+  it('shows complete goal titles in the top goal popup instead of clamping them', () => {
+    for (const selector of ['.dsh-goal-bar__title', '.dsh-goal-strip__title']) {
+      expect(declared(appStyles, selector, '-webkit-line-clamp'), selector).toEqual([])
+      expect(declared(appStyles, selector, 'display'), selector).not.toContain('-webkit-box')
+      expect(effective(appStyles, selector, 'overflow'), selector).not.toBe('hidden')
+      expect(effective(appStyles, selector, 'white-space'), selector).toBe('normal')
+      expect(effective(appStyles, selector, 'overflow-wrap'), selector).toBe('anywhere')
+    }
+  })
+
+  it('allows the top goal popup a taller viewport-bounded single scrolling area', () => {
+    const inner = '.dsh-goals-tasks__disclosure > .dsh-disclosure__inner'
+    const maxHeight = effective(appStyles, inner, 'max-height')
+    expect(maxHeight).toContain('70dvh')
+    expect(maxHeight).toContain('32rem')
+    expect(maxHeight).toContain('var(--dsh-menu-available-height, 70dvh)')
+    expect(effective(appStyles, inner, 'overflow-y')).toBe('auto')
+    const nestedList = '.dsh-goals-tasks__disclosure .dsh-goal-strip__list'
+    expect(effective(appStyles, nestedList, 'max-height')).toBe('none')
+    expect(effective(appStyles, nestedList, 'overflow-y')).toBe('visible')
+  })
+})
+
+describe('Running session title indicator', () => {
+  it('pins a non-shrinking spinner beside the current title and drives it with shared loop timing', () => {
+    expect(effective(layoutStyles, '.dsh-session-running', 'display')).toBe('inline-flex')
+    expect(effective(layoutStyles, '.dsh-session-running', 'flex')).toBe('0 0 auto')
+    expect(effective(layoutStyles, '.dsh-session-running', 'align-items')).toBe('center')
+    expect(effective(layoutStyles, '.dsh-session-running', 'width')).toBe('var(--dsh-icon-size-sm)')
+    expect(effective(layoutStyles, '.dsh-session-running', 'height')).toBe('var(--dsh-icon-size-sm)')
+    expect(effective(layoutStyles, '.dsh-session-running', 'color')).toBe('var(--dsh-accent-line)')
+    expect(
+      effective(layoutStyles, '.dsh-session-lineage__segment > .dsh-session-running', 'margin-inline-end'),
+    ).toBe('var(--dsh-space-1)')
+    expect(effective(layoutStyles, '.dsh-session-running__spinner', 'width')).toBe('100%')
+    expect(effective(layoutStyles, '.dsh-session-running__spinner', 'height')).toBe('100%')
+    expect(effective(layoutStyles, '.dsh-session-running__spinner', 'transform-origin')).toBe('center')
+    const animation = (effective(layoutStyles, '.dsh-session-running__spinner', 'animation') ?? '')
+      .replace(/\s+/gu, ' ')
+      .trim()
+    expect(animation).toBe(
+      'dsh-spin var(--dsh-motion-duration-loop-shimmer) linear var(--dsh-motion-loop-iterations, infinite)',
+    )
+  })
+})
+
+describe('Running reply action row', () => {
+  it('places completed actions below live activity without sharing its grid slot while running', () => {
+    const running = ".dsh-timeline__tail-footer[data-running='true']"
+    expect(effective(appStyles, `${running} .dsh-timeline__tail-activity`, 'grid-area')).toBe('1 / 1')
+    expect(effective(appStyles, `${running} .dsh-timeline__tail-complete`, 'grid-area')).toBe('2 / 1')
+    expect(
+      effective(
+        appStyles,
+        `${running} .dsh-timeline__tail-actions .dsh-message-actions`,
+        'margin-block-start',
+      ),
+    ).toBe('var(--dsh-space-1)')
+  })
+})
+
 describe('Session switcher accent rail', () => {
   it('draws one shared rail hung off the row boxes', () => {
     const workspaceRail = '.dsh-session-switcher__workspace--active::before,'

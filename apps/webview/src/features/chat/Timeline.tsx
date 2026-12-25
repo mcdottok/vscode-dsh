@@ -49,7 +49,7 @@ import {
   type TimelineNodeRenderContext,
 } from './timeline-shared.js'
 import { StreamingActivity } from './StreamingActivity.js'
-import { CompactionSummaryDialog, renderAnswerActions, renderAnswerUsage } from './timeline-renderers.js'
+import { CompactionSummaryDialog, renderAnswerActions } from './timeline-renderers.js'
 import { TimelineRow } from './TimelineRow.js'
 import { ToolLinkErrorDialog } from './ToolLinkErrorDialog.js'
 import {
@@ -59,6 +59,7 @@ import {
   type PresentedTimelineNode,
 } from './focused-timeline-projection.js'
 import { useTranscriptCopyFallback } from './useTranscriptCopyFallback.js'
+import { useTranscriptLinkContextMenu } from './useTranscriptLinkContextMenu.js'
 import { useInitialHistoryFill } from './useInitialHistoryFill.js'
 import { SelectionQuoteAction } from './SelectionQuoteAction.js'
 import { ConversationTimelineNavigation } from './ConversationTimelineNavigation.js'
@@ -218,6 +219,7 @@ export const Timeline = memo(function Timeline(props: TimelineProps): ReactEleme
   // The Webview's own "Copy" copies nothing without a selection; this fills it
   // with the addressed row's Markdown instead of an empty clipboard.
   const copyFallbackAnnounced = useTranscriptCopyFallback(displayNodes)
+  useTranscriptLinkContextMenu()
   const running = props.running ?? props.streaming
   const hasMoreHistory = props.hasMoreHistory
   const loadingOlderHistory = props.loadingOlderHistory
@@ -1174,8 +1176,7 @@ export const Timeline = memo(function Timeline(props: TimelineProps): ReactEleme
       userTextFacts,
     ],
   )
-  const tailUsage = running ? null : renderAnswerUsage(footerAnswer, nodeRenderContext)
-  const tailActions = running ? null : renderAnswerActions(footerAnswer, nodeRenderContext)
+  const tailActions = renderAnswerActions(footerAnswer, nodeRenderContext)
 
   useLayoutEffect(() => {
     const anchor = prependAnchorRef.current
@@ -1489,12 +1490,6 @@ export const Timeline = memo(function Timeline(props: TimelineProps): ReactEleme
                 />
               </div>
               <div className="dsh-timeline__tail-complete">
-                <AnimatedDisclosure
-                  className="dsh-timeline__tail-usage dsh-scale-transition"
-                  open={tailUsage !== null}
-                >
-                  {tailUsage}
-                </AnimatedDisclosure>
                 <AnimatedDisclosure
                   className="dsh-timeline__tail-actions dsh-scale-transition"
                   open={tailActions !== null}

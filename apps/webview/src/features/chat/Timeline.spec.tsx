@@ -53,6 +53,28 @@ describe('Timeline', () => {
     vi.unstubAllGlobals()
   })
 
+  it('keeps a long goal objective fully readable beside its status in the timeline', () => {
+    const title =
+      '为会话中的目标事件与顶部目标浮层完整显示长标题：自动换行、提高浮层最大高度并保持单一滚动区域，同时保留状态、操作与键盘访问。'
+    const { container } = render(
+      <Timeline
+        sessionId="goal-session"
+        nodes={[
+          {
+            kind: 'goal',
+            id: 'goal:goal-session',
+            goals: [{ id: 'g1', title, status: 'in-progress' }],
+          },
+        ]}
+        streaming={false}
+      />,
+    )
+    const titleNode = container.querySelector<HTMLElement>('.dsh-timeline__goal-title')
+    expect(titleNode?.textContent).toBe(title)
+    expect(titleNode?.closest('li')?.classList.contains('dsh-timeline__goal-row')).toBe(true)
+    expect(titleNode?.nextElementSibling?.classList.contains('dsh-status-pill')).toBe(true)
+  })
+
   it('shows the child task before its reply, live and after reopening', () => {
     const initial: TimelineState = { sessionId: 'child', nodes: [], lastSequence: -1 }
     const events = [
@@ -523,7 +545,7 @@ describe('Timeline', () => {
     const canvas = container.querySelector('.dsh-timeline > .dsh-timeline__content > .dsh-timeline__canvas')
     const shell = container.querySelector('.dsh-timeline-shell')
     const status = container.querySelector('.dsh-timeline__streaming-status')
-    const footer = status?.closest('.dsh-timeline__tail-footer')
+    const footer = status?.closest<HTMLElement>('.dsh-timeline__tail-footer')
     expect(canvas?.nextElementSibling).toBe(footer)
     expect(footer?.getAttribute('data-running')).toBe('true')
     expect(shell?.getAttribute('data-tail-footer-pinned')).toBe('true')
@@ -532,7 +554,7 @@ describe('Timeline', () => {
     expect(canvas?.nextElementSibling).toBe(footer)
     expect(footer?.getAttribute('data-running')).toBe('false')
     expect(status?.parentElement?.hasAttribute('inert')).toBe(true)
-    expect(screen.queryByText('Token usage')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Turn usage:/ })).toBeNull()
 
     const completed = {
       ...reply,
@@ -541,20 +563,186 @@ describe('Timeline', () => {
       turnUsage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
     }
     rerender(<Timeline sessionId="session-1" nodes={[completed]} streaming={false} />)
-    const usage = screen.getByRole('button', { name: 'Token usage', expanded: false })
-    expect(footer?.contains(usage)).toBe(true)
-    const usagePanel = document.getElementById(usage.getAttribute('aria-controls') ?? '')
-    expect(usagePanel?.hasAttribute('inert')).toBe(true)
-    expect(usagePanel?.closest('details')).toBeNull()
+    const usage = within(footer!).getByRole('button', { name: 'Turn usage: Usage 15 tok' })
+    expect(usage.getAttribute('aria-expanded')).toBe('false')
+    expect(usage.closest('.dsh-message-actions')).not.toBeNull()
+    expect(within(footer!).getByRole('button', { name: 'Copy' })).toBeDefined()
+    const copy = within(footer!).getByRole('button', { name: 'Copy' })
+    expect(copy.compareDocumentPosition(usage) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
     fireEvent.click(usage)
     expect(usage.getAttribute('aria-expanded')).toBe('true')
-    expect(usagePanel?.getAttribute('data-open')).toBe('true')
+    const dialog = screen.getByRole('dialog', { name: 'Turn usage' })
+    expect(dialog.textContent).toContain('15 tok')
+    expect(footer?.contains(dialog)).toBe(false)
 
     const nextPrompt: TimelineNode = { kind: 'user-message', id: 'next', markdown: 'Next question' }
     rerender(<Timeline sessionId="session-1" nodes={[completed, nextPrompt]} streaming activeTurn={2} />)
-    const expandedUsage = screen.getByRole('button', { name: 'Token usage', expanded: true })
-    expect(canvas?.contains(expandedUsage)).toBe(true)
+    const rowUsage = screen.getByRole('button', { name: 'Turn usage: Usage 15 tok' })
+    expect(canvas?.contains(rowUsage)).toBe(true)
     expect(footer?.querySelector('.dsh-timeline__turn-usage')).toBeNull()
+  })
+
+  it('keeps completed reply actions usable while a later turn is running', async () => {
+    const branch = vi.fn()
+    const feedback = vi.fn()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const firstPrompt: TimelineNode = { kind: 'user-message', id: 'first-prompt', markdown: 'First question' }
+    const completed: TimelineNode = {
+      kind: 'assistant-message',
+      id: 'completed-answer',
+      markdown: 'Completed answer',
+      streaming: false,
+      turn: 1,
+      step: 1,
+      turnCompleted: true,
+      sequence: 3,
+      messageTime: new Date(2026, 11, 3, 23, 34, 0).getTime(),
+      turnUsage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
+    }
+    const nextPrompt: TimelineNode = { kind: 'user-message', id: 'next-prompt', markdown: 'Do more work' }
+    const working: TimelineNode = {
+      kind: 'assistant-message',
+      id: 'working',
+      markdown: 'Still working',
+      streaming: true,
+      turn: 2,
+      step: 1,
+      turnCompleted: false,
+    }
+    const view = render(
+      <Timeline
+        sessionId="session-1"
+        nodes={[firstPrompt, completed, nextPrompt, working]}
+        streaming
+        running
+        activeTurn={2}
+        performanceUsage="detailed"
+        onBranch={branch}
+        onFeedback={feedback}
+      />,
+    )
+
+    const completedTurn = screen.getByText('Completed answer').closest<HTMLElement>('.dsh-focused-turn')
+    expect(completedTurn).not.toBeNull()
+    const toolbar = within(completedTurn!).getByRole('toolbar', { name: 'Message actions' })
+    const copy = within(toolbar).getByRole('button', { name: 'Copy' })
+    fireEvent.click(copy)
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('Completed answer'))
+    const good = within(toolbar).getByRole('button', { name: 'Good response' })
+    const bad = within(toolbar).getByRole('button', { name: 'Bad response' })
+    expect(good).toHaveProperty('disabled', false)
+    expect(bad).toHaveProperty('disabled', false)
+    fireEvent.click(good)
+    fireEvent.click(bad)
+    expect(feedback.mock.calls).toEqual([
+      ['completed-answer', 'positive'],
+      ['completed-answer', 'negative'],
+    ])
+    const fork = within(toolbar).getByRole('button', { name: 'Branch into a new conversation' })
+    expect(fork.getAttribute('aria-disabled')).toBeNull()
+    fireEvent.click(fork)
+    expect(branch).toHaveBeenCalledExactlyOnceWith(3)
+    const usage = within(toolbar).getByRole('button', { name: 'Turn usage: Usage 15 tok' })
+    expect(copy.compareDocumentPosition(usage) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    expect(toolbar.querySelector('time')).not.toBeNull()
+    const answerToolbars = (): readonly HTMLElement[] =>
+      screen
+        .getAllByRole('toolbar', { name: 'Message actions' })
+        .filter(
+          (element) => element.closest('.dsh-focused-turn__footer, .dsh-timeline__tail-footer') !== null,
+        )
+    expect(answerToolbars()).toEqual([toolbar])
+    const workingRow = screen.getByText('Still working').closest<HTMLElement>('[data-node-id]')
+    expect(workingRow).not.toBeNull()
+    expect(within(workingRow!).queryByRole('toolbar', { name: 'Message actions' })).toBeNull()
+
+    view.rerender(
+      <Timeline
+        sessionId="session-1"
+        nodes={[
+          firstPrompt,
+          completed,
+          nextPrompt,
+          { ...working, markdown: 'Finished answer', streaming: false, turnCompleted: true, sequence: 6 },
+        ]}
+        streaming={false}
+        running={false}
+        performanceUsage="detailed"
+        onBranch={branch}
+        onFeedback={feedback}
+      />,
+    )
+    expect(answerToolbars()).toHaveLength(2)
+    expect(
+      within(view.container.querySelector<HTMLElement>('.dsh-timeline__tail-footer')!).getByRole('button', {
+        name: 'Copy',
+      }),
+    ).toBeDefined()
+  })
+
+  it('keeps a completed reply actions visible below live activity until its turn ends', () => {
+    const branch = vi.fn()
+    const feedback = vi.fn()
+    const prompt: TimelineNode = { kind: 'user-message', id: 'prompt', markdown: 'Investigate' }
+    const interim: TimelineNode = {
+      kind: 'assistant-message',
+      id: 'interim',
+      markdown: 'Interim result',
+      streaming: false,
+      turn: 1,
+      step: 1,
+      turnCompleted: true,
+      sequence: 2,
+      messageTime: new Date(2026, 11, 3, 23, 34, 0).getTime(),
+      turnUsage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
+    }
+    const viewFor = (running: boolean): ReactElement => (
+      <Timeline
+        sessionId="session-1"
+        nodes={[prompt, interim]}
+        streaming={running}
+        running={running}
+        {...(running ? { activeTurn: 1 } : {})}
+        performanceUsage="detailed"
+        onBranch={branch}
+        onFeedback={feedback}
+      />
+    )
+    const view = render(viewFor(true))
+    const footer = view.container.querySelector<HTMLElement>('.dsh-timeline__tail-footer')!
+    expect(footer.getAttribute('data-running')).toBe('true')
+    const status = within(footer).getByRole('status')
+    expect(status.textContent).toContain('Responding')
+    expect(status.closest('[inert]')).toBeNull()
+    const toolbar = within(footer).getByRole('toolbar', { name: 'Message actions' })
+    expect(toolbar.closest('[inert]')).toBeNull()
+    expect(within(toolbar).getByRole('button', { name: 'Copy' })).toHaveProperty('disabled', false)
+    expect(within(toolbar).getByRole('button', { name: 'Good response' })).toHaveProperty('disabled', false)
+    const fork = within(toolbar).getByRole('button', { name: 'Branch into a new conversation' })
+    expect(fork.getAttribute('aria-disabled')).toBeNull()
+    fireEvent.click(fork)
+    expect(branch).toHaveBeenCalledExactlyOnceWith(2)
+    expect(within(toolbar).getByRole('button', { name: 'Turn usage: Usage 15 tok' })).toBeDefined()
+    expect(toolbar.querySelector('time')).not.toBeNull()
+    expect(
+      screen
+        .getAllByRole('toolbar', { name: 'Message actions' })
+        .filter(
+          (element) => element.closest('.dsh-focused-turn__footer, .dsh-timeline__tail-footer') !== null,
+        ),
+    ).toEqual([toolbar])
+
+    view.rerender(viewFor(false))
+    expect(view.container.querySelector('.dsh-timeline__tail-footer')).toBe(footer)
+    expect(footer.getAttribute('data-running')).toBe('false')
+    expect(within(footer).queryByRole('status')).toBeNull()
+    expect(within(footer).getByRole('button', { name: 'Copy' })).toBeDefined()
+    expect(within(footer).getByRole('button', { name: 'Branch into a new conversation' })).toBeDefined()
   })
 
   it('preserves mounted Markdown DOM and suppresses entrance flash when a durable ID replaces a live attempt ID', () => {
@@ -695,6 +883,7 @@ describe('Timeline', () => {
     )
     const details = container.querySelector<HTMLDetailsElement>('.dsh-message-context')!
     expect(details.open).toBe(false)
+    expect(details.querySelector('summary [data-file-icon="info"]')).not.toBeNull()
     fireEvent.click(within(details).getByText('README.md:41-41'))
     expect(details.open).toBe(true)
     expect(details.querySelector('pre')?.textContent).toBe('<script>captured text</script>')
@@ -931,19 +1120,29 @@ describe('Timeline', () => {
       <Timeline sessionId="session-1" nodes={nodes} streaming={false} performanceUsage="detailed" />,
     )
 
-    fireEvent.click(screen.getByText('Token usage'))
-    expect(screen.getByText('Uncached input tokens')).toBeDefined()
-    expect(screen.getByText('10')).toBeDefined()
-    expect(screen.getByText('9')).toBeDefined()
-    expect(screen.getByText('25')).toBeDefined()
-    expect(screen.getByText('4')).toBeDefined()
-    expect(screen.getByText('2')).toBeDefined()
-    expect(screen.getByText('3')).toBeDefined()
+    const trigger = screen.getByRole('button', { name: 'Turn usage: Usage 25 tok' })
+    expect(trigger.textContent).toBe('Usage 25 tok')
+    fireEvent.click(trigger)
+    const dialog = screen.getByRole('dialog', { name: 'Turn usage' })
+    expect(dialog.querySelector('.dsh-stats-dialog__summary')?.textContent).toBe('25 tok')
+    expect(
+      Array.from(dialog.querySelectorAll('dl > div'), (row) => [
+        row.querySelector('dt')?.textContent,
+        row.querySelector('dd')?.textContent,
+      ]),
+    ).toEqual([
+      ['Cache hit', '25%'],
+      ['Uncached input', '10 tok'],
+      ['Cache read', '4 tok'],
+      ['Cache write', '2'],
+      ['Output', '9 tok (Reasoning 3)'],
+    ])
 
     view.rerender(
       <Timeline sessionId="session-1" nodes={nodes} streaming={false} performanceUsage="compact" />,
     )
-    expect(screen.queryByText('Token usage')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Turn usage:/ })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Turn usage' })).toBeNull()
 
     const completedNode = nodes[0]
     if (completedNode === undefined || completedNode.kind !== 'assistant-message')
@@ -956,7 +1155,7 @@ describe('Timeline', () => {
         performanceUsage="detailed"
       />,
     )
-    expect(screen.queryByText('Token usage')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Turn usage:/ })).toBeNull()
   })
 
   it('projects hidden session-reference context onto the preceding user turn', () => {
@@ -2747,7 +2946,9 @@ describe('Timeline', () => {
         </ReasoningProvider>,
       )
       const reply = screen.getByText('Final reply')
-      const usage = screen.getByRole('button', { name: 'Token usage' })
+      const usage = within(screen.getByRole('toolbar', { name: 'Message actions' })).getByRole('button', {
+        name: 'Turn usage: Usage 15 tok',
+      })
       for (const name of ['inside.md', 'outside.html']) {
         expect(
           screen.getByText(name).compareDocumentPosition(usage) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -3398,7 +3599,7 @@ describe('Timeline', () => {
   })
 
   it('renders text attachments as compact file items instead of Markdown bodies', () => {
-    render(
+    const { container } = render(
       <Timeline
         sessionId="session-1"
         nodes={[
@@ -3415,7 +3616,51 @@ describe('Timeline', () => {
 
     expect(screen.getByText('概括文件内容')).toBeDefined()
     expect(screen.getByText('思路4.md')).toBeDefined()
+    expect(container.querySelector('[data-file-icon="markdown"]')).not.toBeNull()
     expect(screen.queryByText('Attached file: 思路4.md')).toBeNull()
+  })
+
+  it('uses file type icons for sent file and captured contexts, keeping generic icons for images and unknown files', () => {
+    const { container } = render(
+      <Timeline
+        sessionId="session-1"
+        nodes={[
+          {
+            kind: 'user-message',
+            id: 'user-1',
+            markdown: 'Use these files',
+            attachments: [
+              { name: 'src/AutomationEditor.tsx' },
+              { name: 'notes.unknown' },
+              { name: 'photo.png', mimeType: 'image/png' },
+              { name: 'src/main.ts:14-22', previewText: 'const captured = true' },
+              { name: 'captured.unknown:1-2', previewText: 'unknown captured text' },
+            ],
+          },
+        ]}
+        streaming={false}
+      />,
+    )
+
+    const staticItems = [...container.querySelectorAll<HTMLElement>('.dsh-timeline__attachment--static')]
+    expect(staticItems).toHaveLength(3)
+    expect(staticItems[0]?.querySelector('[data-file-icon="react"]')).not.toBeNull()
+    expect(staticItems[0]?.textContent).toBe('src/AutomationEditor.tsx')
+    expect(staticItems[0]?.title).toBe('src/AutomationEditor.tsx')
+    for (const fallback of [staticItems[1], staticItems[2]]) {
+      expect(fallback?.querySelector('[data-file-icon]')).toBeNull()
+      expect(fallback?.querySelector('.dsh-icon')).not.toBeNull()
+    }
+
+    const legacyItems = [...container.querySelectorAll<HTMLElement>('.dsh-message-context')]
+    expect(legacyItems).toHaveLength(2)
+    expect(legacyItems[0]?.querySelector('summary [data-file-icon="typescript"]')).not.toBeNull()
+    expect(legacyItems[0]?.querySelector('summary .dsh-code-context__name')).toBeNull()
+    expect(legacyItems[0]?.querySelector('summary > span:not(.dsh-file-icon)')?.textContent).toBe(
+      'src/main.ts:14-22',
+    )
+    expect(legacyItems[1]?.querySelector('summary [data-file-icon]')).toBeNull()
+    expect(legacyItems[1]?.querySelector('summary .dsh-icon')).not.toBeNull()
   })
 
   it('renders subagent tool details as labeled content instead of raw protocol JSON', () => {

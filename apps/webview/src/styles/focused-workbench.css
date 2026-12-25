@@ -209,6 +209,11 @@
   height: 12px;
 }
 
+:root .dsh-app .dsh-composer__context-chip .dsh-file-icon {
+  width: 12px;
+  height: 12px;
+}
+
 :root .dsh-app .dsh-composer__send-label {
   display: none;
 }

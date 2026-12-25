@@ -44,6 +44,16 @@ const selectionItem: EditorContextItem = {
   pinned: false,
 }
 
+const multiLineSelectionItem: EditorContextItem = {
+  ...selectionItem,
+  ref: {
+    ...selectionItem.ref,
+    contextRef: 'dsh-context:selection-2',
+    range: { start: { line: 62, column: 4 }, end: { line: 64, column: 11 } },
+  },
+  label: 'selection: src/main.ts:63–65',
+}
+
 const preview: EditorContextPreview = {
   contextRef: item.ref.contextRef,
   text: 'export const a = 1',
@@ -179,10 +189,122 @@ describe('EditorContextChips', () => {
     expect(unpin.getAttribute('title')).toBe('Unpin selection')
     expect(unpin.getAttribute('aria-pressed')).toBe('true')
     expect(unpin.className).toContain('dsh-composer__context-pin--active')
-    expect(screen.getByText('main.ts#63–63')).toBeDefined()
+    expect(screen.getByText('main.ts#63')).toBeDefined()
 
     fireEvent.click(unpin)
     await waitFor(() => expect(onPin).toHaveBeenLastCalledWith(selectionItem.ref.contextRef, false))
+  })
+
+  it('shows only one line number for a single-line selection and a range for multiple lines', () => {
+    renderChips({ items: [selectionItem, multiLineSelectionItem] })
+
+    const singleLabel = screen.getByText('main.ts#63')
+    const multiLabel = screen.getByText('main.ts#63–65')
+    expect(singleLabel.closest('.dsh-composer__context-chip')?.getAttribute('title')).toBe('src/main.ts:63')
+    expect(multiLabel.closest('.dsh-composer__context-chip')?.getAttribute('title')).toBe('src/main.ts:63–65')
+    expect(screen.queryByText('main.ts#63–63')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Reveal selected code: main.ts#63' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Reveal selected code: main.ts#63–65' })).toBeDefined()
+  })
+
+  it('reveals a selection without flashing the preview loading status', async () => {
+    let finish!: (value: EditorContextPreview | undefined) => void
+    const onPreview = vi.fn(
+      () =>
+        new Promise<EditorContextPreview | undefined>((resolve) => {
+          finish = resolve
+        }),
+    )
+    renderChips({ items: [selectionItem], onPreview })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reveal selected code: main.ts#63' }))
+    await flushPendingEffects()
+
+    expect(onPreview).toHaveBeenCalledExactlyOnceWith(selectionItem.ref.contextRef)
+    expect(screen.queryByText('Loading context preview…')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+    finish(undefined)
+    await flushPendingEffects()
+    await flushPendingEffects()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.queryByText('The context preview is no longer available.')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('keeps the loading status for an actual preview until its text arrives', async () => {
+    let finish!: (value: EditorContextPreview | undefined) => void
+    const onPreview = vi.fn(
+      () =>
+        new Promise<EditorContextPreview | undefined>((resolve) => {
+          finish = resolve
+        }),
+    )
+    renderChips({ items: [item], onPreview })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview file: src/main.ts' }))
+    await flushPendingEffects()
+    expect(screen.getByRole('status').textContent).toBe('Loading context preview…')
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    finish(preview)
+    await flushPendingEffects()
+    await flushPendingEffects()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Editor context preview' })).toBeDefined()
+    expect(screen.getByText('export const a = 1')).toBeDefined()
+  })
+
+  it('shows the matching file-type icon before each selection name', () => {
+    const selections: readonly EditorContextItem[] = [
+      'src/main.ts',
+      'src/AutomationEditor.tsx',
+      'CHANGELOG.md',
+      'build.cmd',
+    ].map((relativePath, index) => ({
+      ...selectionItem,
+      ref: { ...selectionItem.ref, contextRef: `dsh-context:typed-${index}`, relativePath },
+      label: `selection: ${relativePath}`,
+      automaticSelection: false,
+      pinned: true,
+    }))
+    const { container } = renderChips({ items: selections })
+
+    for (const [iconName, relativePath] of [
+      ['typescript', 'main.ts#63'],
+      ['react', 'AutomationEditor.tsx#63'],
+      ['time_cop', 'CHANGELOG.md#63'],
+      ['windows', 'build.cmd#63'],
+    ] as const) {
+      const previewButton = screen.getByRole('button', { name: `Reveal selected code: ${relativePath}` })
+      const icon = previewButton.querySelector<HTMLElement>(`[data-file-icon="${iconName}"]`)
+      expect(icon?.getAttribute('aria-hidden')).toBe('true')
+      expect(icon?.nextElementSibling?.textContent).toBe(relativePath)
+      expect(icon?.querySelector('img')?.getAttribute('alt')).toBe('')
+    }
+    expect(container.querySelectorAll('[data-file-icon]').length).toBe(4)
+  })
+
+  it('keeps the existing icons for stale selections, non-selection context, and unknown types', () => {
+    const stale: EditorContextItem = { ...selectionItem, stale: true }
+    const typedFile: EditorContextItem = {
+      ...item,
+      ref: { ...item.ref, relativePath: 'CHANGELOG.md' },
+      label: 'CHANGELOG.md',
+    }
+    const unknownSelection: EditorContextItem = {
+      ...multiLineSelectionItem,
+      ref: {
+        ...multiLineSelectionItem.ref,
+        contextRef: 'dsh-context:unknown',
+        relativePath: 'src/notes.unknown',
+      },
+    }
+    const { container } = renderChips({ items: [stale, typedFile, unknownSelection] })
+
+    expect(container.querySelectorAll('[data-file-icon]').length).toBe(0)
+    expect(container.querySelectorAll('.dsh-composer__context-chip').length).toBe(3)
+    expect(container.querySelectorAll('.dsh-composer__context-preview .dsh-icon').length).toBe(3)
+    expect(container.querySelectorAll('.dsh-composer__context-preview > .dsh-icon + span').length).toBe(3)
   })
 
   it('reports a pin request that the Host could not complete', async () => {

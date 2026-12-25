@@ -1162,7 +1162,19 @@ describe('focused conversation interactions', () => {
       expect(view.container.querySelector('.dsh-timeline__tail-footer')).toBe(footer)
       expect(view.container.querySelector('.dsh-focused-turn__footer[data-open="true"]')).toBeNull()
       expect(within(footer).queryByRole('status')).toBeNull()
-      expect(within(footer).queryByText('Token usage') !== null).toBe(usageMode === 'detailed')
+      const usageTrigger = within(footer).queryByRole('button', { name: 'Turn usage: Usage 15 tok' })
+      expect(usageTrigger !== null).toBe(usageMode === 'detailed')
+      const copy = within(footer).getByRole('button', { name: 'Copy' })
+      if (usageTrigger !== null) {
+        expect(usageTrigger.closest('.dsh-message-actions')).toBe(copy.closest('.dsh-message-actions'))
+        expect(copy.compareDocumentPosition(usageTrigger) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+          Node.DOCUMENT_POSITION_FOLLOWING,
+        )
+        expect(
+          usageTrigger.compareDocumentPosition(within(footer).getByText('23:34')) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+      }
       const duration = screen.getByText('Took 3s')
       expect(duration.classList.contains('dsh-timeline__turn-duration')).toBe(true)
       expect(duration.compareDocumentPosition(screen.getByText('The complete result'))).toBe(
@@ -1219,7 +1231,7 @@ describe('focused conversation interactions', () => {
     },
   )
 
-  it('keeps usage before actions in the footer after tool edits', () => {
+  it('keeps usage in the action row of the footer after tool edits', () => {
     const source = nodes.map((node) =>
       node.kind === 'tool'
         ? { ...node, tool: { ...node.tool, category: 'edit', locations: [{ path: 'src/result.ts' }] } }
@@ -1231,9 +1243,10 @@ describe('focused conversation interactions', () => {
     const turn = view.container.querySelector('.dsh-focused-turn')!
     const footer = turn.lastElementChild as HTMLElement
     expect(footer.classList.contains('dsh-focused-turn__footer')).toBe(true)
-    const usage = within(footer).getByText('Token usage')
+    const usage = within(footer).getByRole('button', { name: 'Turn usage: Usage 15 tok' })
     const copy = within(footer).getByRole('button', { name: 'Copy' })
-    expect(usage.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+    expect(usage.closest('.dsh-message-actions')).toBe(copy.closest('.dsh-message-actions'))
+    expect(copy.compareDocumentPosition(usage) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
   })
