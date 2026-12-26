@@ -49,6 +49,7 @@ export interface ModelPickerProps {
   readonly openRequest?: number
   readonly agentTeam?: {
     readonly enabled: boolean | undefined
+    readonly savesDefault?: boolean
     readonly confirmDisable?: boolean
     readonly onChange: (enabled: boolean) => void | Promise<void>
   }
@@ -356,6 +357,7 @@ export const ModelPicker = memo(function ModelPicker(props: ModelPickerProps): R
 
   const agentTeam = props.agentTeam
   const agentTeamState = agentTeam?.enabled
+  const teamHint = agentTeam?.savesDefault ? t('model.agentTeamDefaultHint') : t('model.agentTeamHint')
   return (
     <div
       ref={rootRef}
@@ -466,10 +468,7 @@ export const ModelPicker = memo(function ModelPicker(props: ModelPickerProps): R
                   </button>
                 )}
                 {agentTeam === undefined ? null : (
-                  <label
-                    className="dsh-model-picker__row dsh-model-picker__team-row"
-                    title={t('model.agentTeamHint')}
-                  >
+                  <label className="dsh-model-picker__row dsh-model-picker__team-row" title={teamHint}>
                     <span>{t('model.agentTeam')}</span>
                     {agentTeamState === undefined && (
                       <span className="dsh-model-picker__team-default" aria-hidden="true">
@@ -482,7 +481,7 @@ export const ModelPicker = memo(function ModelPicker(props: ModelPickerProps): R
                         role="menuitemcheckbox"
                         checked={agentTeamState === true}
                         aria-checked={agentTeamState ?? 'mixed'}
-                        aria-description={t('model.agentTeamHint')}
+                        aria-description={teamHint}
                         aria-disabled={applying || props.disabled === true}
                         onKeyDown={(event) => {
                           if (event.key !== 'Enter') return

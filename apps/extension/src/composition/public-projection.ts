@@ -35,7 +35,12 @@ export function publicState(state: BackendState, output?: readonly ConnectionLog
           accountLifecycleAvailable: state.backend.capabilities.features.has('account-lifecycle'),
           ...(state.backend.capabilities.compatibilityMode === 'exact' &&
           state.backend.capabilities.features.has('agent-teams')
-            ? { agentTeamsAvailable: true }
+            ? {
+                agentTeamsAvailable: true,
+                ...(state.backend.capabilities.features.has('agent-team-default')
+                  ? { agentTeamDefaultAvailable: true }
+                  : {}),
+              }
             : {}),
           ...(state.backend.capabilities.subagentImagePrompts === true ? { subagentImagePrompts: true } : {}),
           ...(state.backend.capabilities.subagentModelSelection === true

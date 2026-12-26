@@ -792,6 +792,8 @@
   "model.menuModel": "Model",
   "model.menuEffort": "Reasoning effort",
   "model.agentTeam": "Agent Teams",
+  "model.agentTeamDefaultHint": "Let this session and its subagents share a task list. New sessions will use this choice too. Turning this off keeps existing tasks and subagents.",
+  "model.agentTeamDefaultFailed": "Teamwork changed for this session, but the default for new sessions could not be saved.",
   "model.agentTeamDefault": "Default",
   "model.agentTeamHint": "Let this session and its subagents collaborate on a shared task list. Turning this off keeps existing tasks and subagents.",
   "model.agentTeamSaveFailed": "Could not confirm the Agent Teams setting was saved. Check the current switch state.",

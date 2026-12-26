@@ -76,6 +76,29 @@ function settingsSnapshot(
   }
 }
 
+it.each([true, false])('reads the advertised Agent Teams default (%s) for new drafts', (enabled) => {
+  const snapshot = settingsSnapshot()
+  const values = { 'agent-team': { defaultEnabled: enabled } }
+  expect(dshUiPreferences({ ...snapshot, values }).agentTeamDefault).toBeUndefined()
+  expect(
+    dshUiPreferences({
+      schema: {
+        ...snapshot.schema,
+        fields: [
+          {
+            path: 'agent-team.defaultEnabled',
+            label: 'defaultEnabled',
+            type: 'boolean',
+            required: false,
+            restartRequired: false,
+          },
+        ],
+      },
+      values,
+    }).agentTeamDefault,
+  ).toBe(enabled)
+})
+
 describe('DSH UI preferences', () => {
   it('uses rc.2 defaults only for fields declared by the accepted schema', () => {
     const snapshot = settingsSnapshot()

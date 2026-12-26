@@ -957,6 +957,7 @@ export function createAppStore(client = new ProtocolClient(getVsCodeApi())): App
       setState,
     })
   const sessionCreationActions = createSessionCreationActions({
+    setAgentTeamMode: (id, enabled, signal) => sessionActions.setAgentTeamMode(id, enabled, signal),
     client,
     clearStartupRestorePending: () => {
       startupRestorePending = false

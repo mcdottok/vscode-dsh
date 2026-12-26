@@ -43,7 +43,7 @@ function deferred<T>(): {
 function fixture(
   failFirstOpen = false,
   beforeList?: () => Promise<void>,
-  setTeamMode?: () => void,
+  setTeamMode?: () => unknown,
   includeParent = false,
   withFolder = false,
 ): {
@@ -106,7 +106,7 @@ function fixture(
         created = true
         return { id: 'created' }
       }
-      if (request.type === 'session.setAgentTeamMode') setTeamMode?.()
+      if (request.type === 'session.setAgentTeamMode') return setTeamMode?.()
       if (request.type === 'session.open') {
         if (openFailures > 0) {
           openFailures -= 1
@@ -232,6 +232,22 @@ describe('New Session draft', () => {
       }
     },
   )
+
+  it('continues the first prompt and reports a failed default separately', async () => {
+    const { store, requests, enableAgentTeams } = fixture(false, undefined, () => ({ defaultSaved: false }))
+    try {
+      enableAgentTeams()
+      await store.refreshSessions()
+      await store.stageSession('w1')
+      store.setPendingAgentTeamMode(false)
+      await store.sendPendingPrompt('Hello', [], 'queue')
+      expect(requests.some((request) => request.type === 'session.sendPrompt')).toBe(true)
+      expect(store.getState().surfaceError?.message).toBeTruthy()
+      expect(store.getState().teamSettingsRevision).toBe(1)
+    } finally {
+      store.dispose()
+    }
+  })
 
   it('keeps the draft and retries Team mode on the same session when saving fails', async () => {
     let fail = true

@@ -8,6 +8,7 @@ import {
 import { isMovetoCommandLine, normalizeClientCommandText } from '../client-commands.js'
 import { translate } from '../../i18n.js'
 import type { ProtocolClient } from '../protocol-client.js'
+import { object } from './unknown-record.js'
 import { requestId } from './ids.js'
 import type { ActiveSubagent, AppState, AppStore, StateSetter } from './types.js'
 
@@ -44,7 +45,7 @@ export interface SessionActionDependencies {
 export interface SessionActions {
   configureSession(sessionId: string, configuration: AgentConfiguration): Promise<void>
   selectSubagentModel: AppStore['selectSubagentModel']
-  setAgentTeamMode(sessionId: string, enabled: boolean): Promise<void>
+  setAgentTeamMode(sessionId: string, enabled: boolean, signal?: AbortSignal): Promise<void>
   executeCommand(
     sessionId: string,
     command: string,
@@ -166,12 +167,30 @@ export function createSessionActions(dependencies: SessionActionDependencies): S
     rememberOpenFileId(normalized)
   }
 
-  const setAgentTeamMode = async (sessionId: string, enabled: boolean): Promise<void> => {
-    await client.request<unknown>({
-      type: 'session.setAgentTeamMode',
-      requestId: requestId(),
-      payload: { sessionId, enabled },
-    })
+  const setAgentTeamMode: SessionActions['setAgentTeamMode'] = async (sessionId, enabled, signal) => {
+    const epoch = getState().connectionEpoch
+    const result = object(
+      await client.request<unknown>(
+        {
+          type: 'session.setAgentTeamMode',
+          requestId: requestId(),
+          payload: { sessionId, enabled },
+        },
+        signal,
+      ),
+    )
+    if (typeof result?.defaultSaved !== 'boolean' || signal?.aborted) return
+    setState((current) =>
+      current.connectionEpoch !== epoch || current.backend.kind !== 'connected'
+        ? current
+        : {
+            ...current,
+            teamSettingsRevision: (current.teamSettingsRevision ?? 0) + 1,
+            ...(result.defaultSaved
+              ? {}
+              : { surfaceError: { message: translate('model.agentTeamDefaultFailed') } }),
+          },
+    )
   }
 
   const selectSubagentModel: AppStore['selectSubagentModel'] = async (sessionId, model) => {

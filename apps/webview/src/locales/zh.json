@@ -792,6 +792,8 @@
   "model.menuModel": "模型",
   "model.menuEffort": "推理强度",
   "model.agentTeam": "智能体团队协作",
+  "model.agentTeamDefaultHint": "允许当前会话和子代理共享任务列表。此选择也将用于新会话。关闭后保留已有任务和子代理。",
+  "model.agentTeamDefaultFailed": "当前会话的团队协作开关已更新，但未能保存为新会话的默认值。",
   "model.agentTeamDefault": "默认",
   "model.agentTeamHint": "允许当前会话和它的子代理使用共享任务列表协作。关闭后会保留已有任务和子代理。",
   "model.agentTeamSaveFailed": "无法确认团队协作设置已保存，请检查开关状态。",

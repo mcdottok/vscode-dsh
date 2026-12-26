@@ -41,6 +41,7 @@ export interface DshUiPreferences {
   readonly fontSize: number | undefined
   readonly transcriptView: TranscriptViewMode | undefined
   readonly performanceUsage: PerformanceUsageMode | undefined
+  readonly agentTeamDefault?: boolean
   readonly busyEnter: BusyEnterBehavior | undefined
   /** Undefined means unsupported or not yet described, not disabled. */
   readonly codingToolsEnabled: boolean | undefined
@@ -158,7 +159,19 @@ export function dshUiPreferences(snapshot: DshSettingsSnapshot): DshUiPreference
         : undefined
       : undefined
 
-  return { theme, fontSize, transcriptView, performanceUsage, busyEnter, codingToolsEnabled }
+  const teamPath = 'agent-team.defaultEnabled'
+  const teamDefault = readDshSettingValue(snapshot.values, teamPath)
+  return {
+    theme,
+    fontSize,
+    transcriptView,
+    performanceUsage,
+    busyEnter,
+    codingToolsEnabled,
+    ...(findDshSettingsField(snapshot, teamPath)?.type === 'boolean' && typeof teamDefault === 'boolean'
+      ? { agentTeamDefault: teamDefault }
+      : {}),
+  }
 }
 
 export function readDshSettingValue(values: Readonly<Record<string, unknown>>, path: string): unknown {

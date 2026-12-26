@@ -38,7 +38,7 @@ export function useDshSettings(input: {
   readonly store: AppStore
   readonly state: Pick<
     AppState,
-    'backend' | 'connectedDshVersion' | 'connectionEpoch' | 'presetSelectionEnabled'
+    'backend' | 'connectedDshVersion' | 'connectionEpoch' | 'presetSelectionEnabled' | 'teamSettingsRevision'
   >
   readonly adoptLocaleFromHost: (value: unknown, hasExplicitPreference: boolean) => void
   readonly setLocale: (locale: Locale) => void
@@ -359,6 +359,7 @@ export function useDshSettings(input: {
     state.backend.kind,
     state.connectedDshVersion,
     state.connectionEpoch,
+    state.teamSettingsRevision,
   ])
 
   const settingsSnapshotMatchesConnection =

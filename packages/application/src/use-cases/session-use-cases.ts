@@ -92,7 +92,7 @@ export class SessionUseCases {
     session: SessionDetail,
     enabled: boolean,
     signal?: AbortSignal,
-  ): Promise<void> {
+  ): Promise<void | { readonly defaultSaved: boolean }> {
     const backend = this.backendService.requireBackend()
     if (backend.connection.capabilities.compatibilityMode !== 'exact' || !backend.sessions.setAgentTeamMode)
       throw new AppError({
@@ -128,6 +128,24 @@ export class SessionUseCases {
         message: 'Agent Teams mode changed before the saved state could be confirmed.',
         retryable: true,
       })
+
+    if (!backend.connection.capabilities.features.has('agent-team-default')) return
+    // A saved root toggle always stands, even if a read-only or newer patch prevents changing the default.
+    try {
+      const { schema } = await backend.settings.readSnapshot(signal)
+      signal?.throwIfAborted()
+      const namespace = schema.namespaces.find((entry) => entry.ns === 'agent-team')
+      const path = 'agent-team.defaultEnabled'
+      if (!namespace) return
+      if (!schema.writable || !schema.fields.some((field) => field.path === path && field.type === 'boolean'))
+        return { defaultSaved: false }
+      if (this.backendService.requireBackend() !== backend) return { defaultSaved: false }
+      await backend.settings.update(path, enabled, namespace.revision, signal)
+      return { defaultSaved: true }
+    } catch {
+      signal?.throwIfAborted()
+      return { defaultSaved: false }
+    }
   }
 
   public enqueuePrompt(

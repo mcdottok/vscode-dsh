@@ -209,7 +209,12 @@ export function applyHostMessage(
               ? { connectionSource: source }
               : {}),
             ...(kind === 'connected' && snapshot?.agentTeamsAvailable === true
-              ? { agentTeamsAvailable: true as const }
+              ? {
+                  agentTeamsAvailable: true as const,
+                  ...(snapshot.agentTeamDefaultAvailable === true
+                    ? { agentTeamDefaultAvailable: true as const }
+                    : {}),
+                }
               : {}),
           },
           connectionEpoch: connectionEpochChanged

@@ -24,6 +24,7 @@ type SendUserTurn = ReturnType<typeof createPromptActions>['sendUserTurn']
 
 export interface SessionCreationActionDependencies {
   readonly client: ProtocolClient
+  readonly setAgentTeamMode: (sessionId: string, enabled: boolean, signal?: AbortSignal) => Promise<void>
   readonly clearStartupRestorePending: () => void
   readonly discardEditorContextForSessionSwitch: (sessionId: string) => Promise<void>
   readonly getComposerPreferences: () => Parameters<typeof createDefaultConfiguration>[1]
@@ -253,14 +254,7 @@ export function createSessionCreationActions(
             initial.backend.kind === 'connected' &&
             initial.backend.agentTeamsAvailable === true
           ) {
-            await client.request<unknown>(
-              {
-                type: 'session.setAgentTeamMode',
-                requestId: requestId(),
-                payload: { sessionId, enabled: pending.agentTeamEnabled },
-              },
-              signal,
-            )
+            await deps.setAgentTeamMode(sessionId, pending.agentTeamEnabled, signal)
             requireCurrentDraft()
           }
           await openSession(sessionId)

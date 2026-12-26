@@ -46,7 +46,8 @@ const workspace: WorkspaceSummary = {
   sessionCount: 1,
 }
 
-function harness(): {
+function harness(teamDefault = false): {
+  readonly update: Mock<DshBackend['settings']['update']>
   readonly gateway: RequestGateway
   readonly sent: unknown[]
   readonly list: Mock<DshBackend['presets']['list']>
@@ -69,12 +70,30 @@ function harness(): {
   const guard = vi
     .fn<RequestGatewayDependencies['requireCurrentWorkspaceSession']>()
     .mockResolvedValue(session)
+  const update = vi.fn<DshBackend['settings']['update']>().mockResolvedValue(undefined)
   const service = new BackendService()
   service.attach(
     {
       events: { subscribe: () => () => undefined, publish },
       presets: { list },
-      connection: { capabilities: { compatibilityMode: 'exact' } },
+      connection: {
+        capabilities: {
+          compatibilityMode: 'exact',
+          features: new Set(teamDefault ? ['agent-team-default'] : []),
+        },
+      },
+      settings: {
+        update,
+        readSnapshot: () =>
+          Promise.resolve({
+            schema: {
+              writable: true,
+              fields: [{ path: 'agent-team.defaultEnabled', type: 'boolean' }],
+              namespaces: [{ ns: 'agent-team', revision: 9 }],
+            },
+            values: {},
+          }),
+      },
       sessions: { create, setConfiguration, setAgentTeamMode },
     } as unknown as DshBackend,
     () => undefined,
@@ -100,7 +119,7 @@ function harness(): {
     diagnostics: { log: () => {} },
     context: { extensionUri: { fsPath: '/extension' }, subscriptions: [] },
   } as unknown as RequestGatewayDependencies)
-  return { gateway, sent, list, create, setConfiguration, setAgentTeamMode, publish, guard }
+  return { update, gateway, sent, list, create, setConfiguration, setAgentTeamMode, publish, guard }
 }
 
 function request(type: 'session.create' | 'session.configure'): unknown {
@@ -122,8 +141,40 @@ describe('session configuration routes', () => {
     host.isTrusted = true
   })
 
+  it.each([true, false])(
+    'persists a confirmed Team choice (%s) without undoing it on revision conflicts',
+    async (enabled) => {
+      const { gateway, setAgentTeamMode, update, sent, guard } = harness(true)
+      const send = (requestId: string): Promise<void> =>
+        gateway.router.handle({
+          protocolVersion: 1,
+          message: {
+            type: 'session.setAgentTeamMode',
+            requestId,
+            payload: { sessionId: session.id, enabled },
+          },
+        })
+      setAgentTeamMode.mockResolvedValue({ enabled, sequence: 12 })
+      await send('team-save')
+      expect(update).toHaveBeenCalledExactlyOnceWith(
+        'agent-team.defaultEnabled',
+        enabled,
+        9,
+        guard.mock.calls[0]?.[1],
+      )
+      expect(sent[0]).toMatchObject({ ok: true, payload: { defaultSaved: true } })
+      update.mockRejectedValueOnce(new Error('stale'))
+      await send('team-conflict')
+      expect(sent[1]).toMatchObject({ ok: true, payload: { defaultSaved: false } })
+      setAgentTeamMode.mockResolvedValueOnce({ enabled: !enabled, sequence: 13 })
+      await send('team-mismatch')
+      expect(sent[2]).toMatchObject({ ok: false })
+      expect(update).toHaveBeenCalledTimes(2)
+    },
+  )
+
   it('changes Team mode for the owned root Session only', async () => {
-    const { gateway, guard, sent, setAgentTeamMode, publish } = harness()
+    const { gateway, guard, sent, setAgentTeamMode, publish, update } = harness()
     const message = {
       type: 'session.setAgentTeamMode',
       requestId: 'team-1',
@@ -144,6 +195,7 @@ describe('session configuration routes', () => {
     await gateway.router.handle({ protocolVersion: 1, message: { ...message, requestId: 'team-2' } })
     expect(setAgentTeamMode).toHaveBeenCalledTimes(1)
     expect(publish).toHaveBeenCalledTimes(1)
+    expect(update).not.toHaveBeenCalled()
     expect(sent[1]).toMatchObject({ ok: false, error: { code: 'PERMISSION_DENIED' } })
   })
 

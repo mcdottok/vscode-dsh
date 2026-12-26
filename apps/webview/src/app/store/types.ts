@@ -144,6 +144,7 @@ export type WebviewBackendState =
       readonly kind: 'connected'
       readonly connectionSource?: RuntimeConnectionSource
       readonly agentTeamsAvailable?: true
+      readonly agentTeamDefaultAvailable?: true
     }
   | { readonly kind: 'starting' }
   | { readonly kind: 'runtime-missing'; readonly searchedLocations: readonly string[] }
@@ -185,6 +186,7 @@ export interface AppState extends SessionModelDirectoryState {
   readonly subagentFollowUpWithoutLiveParent?: boolean
   readonly workspaceArchiveAll?: boolean
   readonly queueResume?: boolean
+  readonly teamSettingsRevision?: number
   readonly sessionRestore?: boolean
   readonly jobControllerAvailable: boolean
   /** Safe compatibility warning for an unknown/fallback DSH runtime. */

@@ -305,11 +305,12 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
       typeof agentTeamMode === 'boolean'
         ? {
             enabled: agentTeamMode,
+            savesDefault: backend.kind === 'connected' && backend.agentTeamDefaultAvailable === true,
             confirmDisable: !activeBlank,
             onChange: (enabled: boolean) => store.setAgentTeamMode(quoteSessionId, enabled),
           }
         : undefined,
-    [activeBlank, activeIsSubagentOrigin, activeSubagentId, agentTeamMode, quoteSessionId, store],
+    [activeBlank, activeIsSubagentOrigin, activeSubagentId, agentTeamMode, backend, quoteSessionId, store],
   )
   const quoteTranscriptText = useCallback(
     (text: string): boolean => {
@@ -658,7 +659,12 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
                       {...(backend.kind === 'connected' && backend.agentTeamsAvailable === true
                         ? {
                             agentTeam: {
-                              enabled: state.pendingSession.agentTeamEnabled,
+                              savesDefault: backend.agentTeamDefaultAvailable === true,
+                              enabled:
+                                state.pendingSession.agentTeamEnabled ??
+                                (backend.agentTeamDefaultAvailable
+                                  ? readyDshUiPreferences?.agentTeamDefault
+                                  : undefined),
                               onChange: (enabled: boolean) => store.setPendingAgentTeamMode(enabled),
                             },
                           }
