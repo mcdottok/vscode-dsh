@@ -1192,6 +1192,8 @@
   "settings.codingTools.hint": "Show tools and information for debugging and troubleshooting.",
   "settings.extensionPreferences": "Interface settings",
   "settings.pluginSettings": "Plugin settings",
+  "settings.showThirdPartyPluginEntries.label": "Show third-party plugin entries",
+  "settings.showThirdPartyPluginEntries.hint": "Show third-party plugin entries in the sidebar and provide an independent interface (currently only some plugins are supported, and some features are limited).",
   "settings.sessionFilter.label": "Session filter",
   "settings.sessionFilter.hint": "Hide sessions in other workspaces whose IDs contain any comma-separated fragment (case-insensitive). Leave empty to disable this filter.",
   "settings.sessionFilter.error": "Could not save the session filter.",

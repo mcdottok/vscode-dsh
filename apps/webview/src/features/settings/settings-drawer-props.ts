@@ -54,6 +54,9 @@ export interface SettingsDrawerProps {
   readonly onLocaleFromDsh: (value: Locale) => void
   readonly conversationFontSize: ConversationFontSize
   readonly onConversationFontSizeChange: (value: ConversationFontSize) => void
+  /** Local Webview preference; defaults to showing registered third-party plugin entries. */
+  readonly showThirdPartyPluginEntries?: boolean
+  readonly onShowThirdPartyPluginEntriesChange?: (value: boolean) => void
   readonly providers: readonly ModelProvider[]
   readonly models: readonly ModelDescriptor[]
   readonly onLoadSettings: () => Promise<ExtensionSettingsSummary | undefined>

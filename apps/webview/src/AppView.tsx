@@ -138,10 +138,12 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
     setDismissedRuntimeUpdateVersion,
     setError,
     setExportOpen,
+    setShowThirdPartyPluginEntries,
     setThemePreference,
     setWelcomeVisible,
     settingsDrawerVersionKey,
     showDshEvents,
+    showThirdPartyPluginEntries,
     state,
     store,
     streaming,
@@ -557,6 +559,8 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
           adoptExplicitLocaleFromDsh={adoptExplicitLocaleFromDsh}
           conversationFontSize={conversationFontSize}
           setConversationFontSize={setConversationFontSize}
+          showThirdPartyPluginEntries={showThirdPartyPluginEntries}
+          setShowThirdPartyPluginEntries={setShowThirdPartyPluginEntries}
           readDshSettingsForUi={readDshSettingsForUi}
           updateDshSettingFromDrawer={updateDshSettingFromDrawer}
           unsetDshSettingFromDrawer={unsetDshSettingFromDrawer}

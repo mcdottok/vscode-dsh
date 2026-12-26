@@ -47,6 +47,8 @@ interface AppSettingsDrawerProps {
   readonly adoptExplicitLocaleFromDsh: DrawerProps['onLocaleFromDsh']
   readonly conversationFontSize: ConversationFontSize
   readonly setConversationFontSize: DrawerProps['onConversationFontSizeChange']
+  readonly showThirdPartyPluginEntries: boolean
+  readonly setShowThirdPartyPluginEntries: NonNullable<DrawerProps['onShowThirdPartyPluginEntriesChange']>
   readonly readDshSettingsForUi: DrawerProps['onLoadDshSettings']
   readonly updateDshSettingFromDrawer: DrawerProps['onUpdateDshSetting']
   readonly unsetDshSettingFromDrawer: DrawerProps['onUnsetDshSetting']
@@ -69,6 +71,8 @@ export function AppSettingsDrawer({
   adoptExplicitLocaleFromDsh,
   conversationFontSize,
   setConversationFontSize,
+  showThirdPartyPluginEntries,
+  setShowThirdPartyPluginEntries,
   readDshSettingsForUi,
   updateDshSettingFromDrawer,
   unsetDshSettingFromDrawer,
@@ -128,6 +132,8 @@ export function AppSettingsDrawer({
       onLocaleFromDsh={adoptExplicitLocaleFromDsh}
       conversationFontSize={conversationFontSize}
       onConversationFontSizeChange={setConversationFontSize}
+      showThirdPartyPluginEntries={showThirdPartyPluginEntries}
+      onShowThirdPartyPluginEntriesChange={setShowThirdPartyPluginEntries}
       providers={state.providers}
       models={state.models}
       onLoadSettings={() => store.readSettings()}

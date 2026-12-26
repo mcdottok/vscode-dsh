@@ -62,6 +62,8 @@ import {
   legacyConversationFontSizePx,
   readThemePreference,
   rememberThemePreference,
+  readShowThirdPartyPluginEntries,
+  rememberShowThirdPartyPluginEntries,
   type ConversationFontSize,
   type ThemePreference,
 } from './app/ui-preferences.js'
@@ -186,6 +188,9 @@ const useAppControllerImpl = () => {
     readConversationFontSize(),
   )
   const [themePreference, setThemePreferenceState] = useState<ThemePreference>(() => readThemePreference())
+  const [showThirdPartyPluginEntries, setShowThirdPartyPluginEntriesState] = useState<boolean>(() =>
+    readShowThirdPartyPluginEntries(),
+  )
   const {
     adoptExplicitLocaleFromDsh,
     readDshSettingsForUi,
@@ -240,6 +245,11 @@ const useAppControllerImpl = () => {
   const setThemePreference = useCallback((next: ThemePreference): void => {
     setThemePreferenceState(next)
     rememberThemePreference(next)
+  }, [])
+
+  const setShowThirdPartyPluginEntries = useCallback((next: boolean): void => {
+    setShowThirdPartyPluginEntriesState(next)
+    rememberShowThirdPartyPluginEntries(next)
   }, [])
 
   useLayoutEffect(() => {
@@ -915,7 +925,7 @@ const useAppControllerImpl = () => {
   const pageDirectory = usePageDirectory(
     store,
     state,
-    sidebarAccountVisible || state.drawer === 'pluginPage',
+    showThirdPartyPluginEntries && (sidebarAccountVisible || state.drawer === 'pluginPage'),
     locale,
   )
   const [pluginsRequested, setPluginsRequested] = useState(false)
@@ -927,9 +937,13 @@ const useAppControllerImpl = () => {
   const sessionControl = useMemo(
     () => (
       <SessionDrawer
-        pageEntries={pageDirectory?.entries}
-        pageSourceUnavailable={pageDirectory?.status === 'unavailable'}
-        activePageRef={state.drawer === 'pluginPage' ? state.pluginPage?.entry.ref : undefined}
+        pageEntries={showThirdPartyPluginEntries ? pageDirectory?.entries : undefined}
+        pageSourceUnavailable={showThirdPartyPluginEntries && pageDirectory?.status === 'unavailable'}
+        activePageRef={
+          showThirdPartyPluginEntries && state.drawer === 'pluginPage'
+            ? state.pluginPage?.entry.ref
+            : undefined
+        }
         onPluginPage={(entry) => store.openPluginPage(entry)}
         onPlugins={openPlugins}
         onAutomations={() => store.setDrawer('schedules')}
@@ -994,6 +1008,7 @@ const useAppControllerImpl = () => {
       store,
       openPlugins,
       pageDirectory,
+      showThirdPartyPluginEntries,
       state.pluginPage?.entry.ref,
       timelineOnOpenLink,
       state.accountProfileDetails?.accountScopeRevision,
@@ -1234,6 +1249,8 @@ const useAppControllerImpl = () => {
     subagentReadOnlyReason,
     t,
     themePreference,
+    showThirdPartyPluginEntries,
+    setShowThirdPartyPluginEntries,
     timelineOnBranch,
     timelineOnFeedback,
     timelineOnFeedbackPrepare,
