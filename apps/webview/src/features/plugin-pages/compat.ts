@@ -16,13 +16,81 @@ interface PageOptions {
   probe: boolean
   registered: (title: string, iconPath?: string) => void
   list?: (namespace: string) => Promise<unknown>
-  write?: (namespace: string, change: unknown) => Promise<unknown>
+  write?: (namespace: string, change: unknown, operationId: string) => Promise<unknown>
+  refresh?: (namespace: string) => Promise<unknown>
   unsupported?: () => void
   standalone?: () => void
 }
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+type FailureCode =
+  'unsupported' | 'validation' | 'conflict' | 'unavailable' | 'outcome-unknown' | 'expired' | 'declined'
+const failures = new Set<FailureCode>([
+  'unsupported',
+  'validation',
+  'conflict',
+  'unavailable',
+  'outcome-unknown',
+  'expired',
+  'declined',
+])
+
+function failureCode(error: unknown): FailureCode {
+  const code = error instanceof Error ? error.message : undefined
+  return code && failures.has(code as FailureCode) ? (code as FailureCode) : 'unavailable'
+}
+
+function failureMessage(code: FailureCode): string {
+  if (code === 'unsupported') return 'Unsupported'
+  const zh = document.documentElement.lang.toLowerCase().startsWith('zh')
+  if (code === 'validation')
+    return zh
+      ? '保存失败，请检查填写的内容后重试。'
+      : 'The change was rejected. Check the values and try again.'
+  if (code === 'conflict')
+    return zh
+      ? '操作发生冲突，请刷新后重试。'
+      : 'This change conflicted with another operation. Refresh and try again.'
+  if (code === 'expired')
+    return zh
+      ? '编辑授权已过期，请重新打开此页面。'
+      : 'Editing permission expired. Reopen this page to continue.'
+  if (code === 'outcome-unknown')
+    return zh
+      ? '未收到可靠回复，修改可能已生效。请刷新核对后再决定是否重试。'
+      : 'No reliable reply arrived. The change may have been applied. Refresh to verify before retrying.'
+  if (code === 'declined') return zh ? '未批准此次修改。' : 'The change was not approved.'
+  return zh
+    ? '插件服务暂时不可用，请稍后重试。'
+    : 'The plugin service is temporarily unavailable. Try again later.'
+}
+
+// randomUUID is available only in secure contexts. getRandomValues is the
+// bounded fallback for an opaque frame that inherited a non-secure document.
+function mutationId(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80
+  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
+}
+
+function fingerprint(value: unknown): string {
+  if (Array.isArray(value)) return '[' + value.map(fingerprint).join(',') + ']'
+  if (record(value))
+    return (
+      '{' +
+      Object.keys(value)
+        .sort()
+        .map((key) => JSON.stringify(key) + ':' + fingerprint(value[key]))
+        .join(',') +
+      '}'
+    )
+  return JSON.stringify(value) ?? 'undefined'
 }
 
 /** Accept only an explicitly declared, direct, argument-free JSON list.
@@ -138,31 +206,101 @@ export function mountMain(
         return Promise.resolve({ ok: false, error: { message: 'Unsupported' } })
       }
       let pending: Promise<unknown> | undefined
-      let writing: { signature: string | undefined; result: Promise<unknown> } | undefined
+      let writing: { signature: string; result: Promise<unknown> } | undefined
       let mounted = true
+      let baseline: string | undefined
+      let pollTimer: number | undefined
+      let polling = false
+      let mutationEpoch = 0
       const writable = new Set<string>()
+      const uncertain = new Map<string, string>()
+      const waits = new Set<(changed: boolean) => void>()
+      function notify(changed: boolean): void {
+        for (const wake of waits) wake(changed)
+      }
+      function stopPoll(): void {
+        if (pollTimer === undefined) return
+        window.clearTimeout(pollTimer)
+        pollTimer = undefined
+      }
+      function schedulePoll(): void {
+        if (
+          pollTimer !== undefined ||
+          polling ||
+          options?.probe ||
+          disposed ||
+          !mounted ||
+          waits.size === 0 ||
+          !options?.refresh ||
+          writing ||
+          pending
+        )
+          return
+        pollTimer = window.setTimeout(() => {
+          pollTimer = undefined
+          void pollOnce()
+        }, 2000)
+      }
+      const pollOnce = async (): Promise<void> => {
+        const refresh = options?.refresh
+        if (
+          options?.probe ||
+          disposed ||
+          !mounted ||
+          !refresh ||
+          waits.size === 0 ||
+          polling ||
+          writing ||
+          pending
+        ) {
+          schedulePoll()
+          return
+        }
+        if (document.visibilityState === 'hidden') {
+          schedulePoll()
+          return
+        }
+        polling = true
+        const epoch = mutationEpoch
+        try {
+          const result = await refresh(key)
+          if (!mounted || disposed || epoch !== mutationEpoch || writing || pending) return
+          if (!record(result) || !Array.isArray(result.items) || !Array.isArray(result.operations)) return
+          writable.clear()
+          for (const name of result.operations as unknown[])
+            if (typeof name === 'string' && declared.has(name)) writable.add(name)
+          const next = fingerprint(result.items)
+          const changed = baseline !== undefined && baseline !== next
+          baseline = next
+          if (changed) notify(true)
+        } catch {
+          // An interrupted background refresh must not discard the last known snapshot.
+        } finally {
+          polling = false
+          schedulePoll()
+        }
+      }
       const list = (): Promise<unknown> => {
         if (options?.probe || !options?.list || disposed || !mounted || writing) return unsupported()
         if (!pending) writable.clear()
         return (pending ??= options
           .list(key)
           .then((result) => {
+            writable.clear()
             if (record(result) && Array.isArray(result.items) && Array.isArray(result.operations)) {
               for (const name of result.operations as unknown[])
                 if (typeof name === 'string' && declared.has(name)) writable.add(name)
+              baseline = fingerprint(result.items)
               return { ok: true, value: result.items }
             }
+            baseline = fingerprint(result)
             return { ok: true, value: result }
           })
           .catch(unsupported)
           .finally(() => {
             pending = undefined
+            schedulePoll()
           }))
-      }
-      // Only local successful mutations notify watchers. No network stream.
-      const waits = new Set<(changed: boolean) => void>()
-      function notify(changed: boolean): void {
-        for (const wake of waits) wake(changed)
       }
       async function* watch(signal?: AbortSignal): AsyncGenerator<{ changedAt: number }> {
         while (mounted && !disposed && !signal?.aborted && waits.size < 16) {
@@ -175,6 +313,7 @@ export function mountMain(
             }
             waits.add(wake)
             signal?.addEventListener('abort', cancel, { once: true })
+            schedulePoll()
           })
           if (!changed || !mounted || disposed || signal?.aborted) return
           yield { changedAt: Date.now() }
@@ -207,31 +346,50 @@ export function mountMain(
                     ? Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
                     : fields,
                 }
-        // Autosave and Save can submit the same patch before either receives its reply.
-        // Share that in-flight result only. Never replay or coalesce creates or deletes.
-        let signature: string | undefined
-        if (operation === 'update') {
-          try {
-            signature = JSON.stringify(change)
-            if (signature.length > 65536) return unsupported()
-          } catch {
-            return unsupported()
-          }
+        let signature: string
+        try {
+          signature = fingerprint(change)
+          if (operation === 'update' && signature.length > 65536) return unsupported()
+        } catch {
+          return unsupported()
         }
-        if (writing) return signature && writing.signature === signature ? writing.result : unsupported()
-        const result = options
-          .write(key, change)
+        // Autosave and Save can share an in-flight update patch. Never coalesce creates or deletes.
+        if (writing)
+          return operation === 'update' && writing.signature === signature ? writing.result : unsupported()
+        const retryKey = operation + '|' + signature
+        let operationId: string
+        try {
+          operationId = uncertain.get(retryKey) ?? mutationId()
+        } catch {
+          return unsupported()
+        }
+        const write = options.write
+        const result = Promise.resolve()
+          .then(() => write(key, change, operationId))
           .then((reply) => {
-            if (!mounted || disposed || !record(reply) || !Object.hasOwn(reply, 'value')) return unsupported()
-            if (reply.value !== false) notify(true)
+            if (!mounted || disposed) return unsupported()
+            if (!record(reply) || !Object.hasOwn(reply, 'value')) throw new Error('outcome-unknown')
+            uncertain.delete(retryKey)
+            if (reply.value !== false) {
+              baseline = undefined
+              mutationEpoch += 1
+              notify(true)
+            }
             return { ok: true, value: reply.value }
           })
-          .catch(unsupported)
+          .catch((error: unknown) => {
+            const code = failureCode(error)
+            if (code === 'outcome-unknown' || code === 'unavailable') uncertain.set(retryKey, operationId)
+            else uncertain.delete(retryKey)
+            if (code === 'unsupported' && !mounted) return unsupported()
+            return { ok: false, error: { message: failureMessage(code), code } }
+          })
         writing = { signature, result }
         try {
           return await result
         } finally {
           writing = undefined
+          schedulePoll()
         }
       }
       const collection = { list, watch }
@@ -246,7 +404,9 @@ export function mountMain(
       })
       const unmount = (): void => {
         mounted = false
+        stopPoll()
         notify(false)
+        uncertain.clear()
         delete remote[key]
       }
       effects.push(unmount)

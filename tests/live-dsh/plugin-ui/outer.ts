@@ -42,12 +42,6 @@ async function exercise(source: string, moduleName: string): Promise<void> {
     container,
     view: crypto.randomUUID(),
     dismiss: fail,
-    confirmWrite: (change) =>
-      Promise.resolve(
-        notes &&
-          ((change.operation === 'create' && change.fields.title === 'Sandbox memo') ||
-            (change.operation === 'update' && change.fields.text === 'Updated text')),
-      ),
     status: (value) => {
       if (value !== 'ready') fail()
     },

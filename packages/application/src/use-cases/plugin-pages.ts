@@ -1,4 +1,16 @@
-import type { PluginPageRepository, PluginPageCandidate, PluginPageCall } from '@dsh-vscode/domain'
+import {
+  PluginPageError,
+  type CollectionChange,
+  type PluginPageRepository,
+  type PluginPageCandidate,
+  type PluginPageCall,
+} from '@dsh-vscode/domain'
+
+export interface PluginPageWritePrompt {
+  readonly namespace: string
+  readonly change: CollectionChange
+}
+export type ConfirmPluginPageWrite = (prompt: PluginPageWritePrompt, signal: AbortSignal) => Promise<boolean>
 
 interface View {
   ref: string
@@ -9,12 +21,16 @@ interface View {
   seq: number
   pending: number
   writing: boolean
+  editsApproved: boolean
 }
 
 /** One open instance per surface. Discovery runs without a view and cannot issue data calls. */
 export class PluginPages {
   private readonly views = new Map<string, View>()
-  public constructor(private readonly repository: () => PluginPageRepository | undefined) {}
+  public constructor(
+    private readonly repository: () => PluginPageRepository | undefined,
+    private readonly confirmWrite: ConfirmPluginPageWrite = () => Promise.resolve(false),
+  ) {}
   public async list(locale: string, signal: AbortSignal): Promise<readonly PluginPageCandidate[]> {
     const repository = this.repository()
     const entries = await repository?.list(locale, signal)
@@ -28,7 +44,7 @@ export class PluginPages {
     signal: AbortSignal,
   ): Promise<string> {
     const repository = this.repository()
-    if (!repository) throw new Error('Unavailable')
+    if (!repository) throw new PluginPageError('unavailable')
     const view =
       id === undefined
         ? undefined
@@ -38,6 +54,7 @@ export class PluginPages {
             repository,
             controller: new AbortController(),
             writing: false,
+            editsApproved: false,
             ready: false,
             seq: 0,
             pending: 0,
@@ -73,18 +90,31 @@ export class PluginPages {
       view.seq + 1 !== seq ||
       view.pending >= 4
     )
-      throw new Error('Inactive page')
+      throw new PluginPageError('unavailable')
     view.seq = seq
     const writing = call.method === 'collection.write'
-    if (view.writing || (writing && view.pending !== 0)) throw new Error('Page busy')
+    if (view.writing || (writing && view.pending !== 0)) throw new PluginPageError('conflict')
     view.writing = writing
     view.pending++
     try {
       const combined = AbortSignal.any([signal, view.controller.signal])
       combined.throwIfAborted()
+      // The extension owns the native modal. A page cannot approve its own writes,
+      // and closing/replacing the view while the modal is open cancels dispatch.
+      if (writing && (!view.editsApproved || call.change.operation === 'delete')) {
+        let approved: boolean
+        try {
+          approved = await this.confirmWrite({ namespace: call.namespace, change: call.change }, combined)
+        } catch (error) {
+          throw new PluginPageError('unavailable', { cause: error })
+        }
+        combined.throwIfAborted()
+        if (!approved) throw new PluginPageError('declined')
+        if (call.change.operation !== 'delete') view.editsApproved = true
+      }
       const json = await view.repository.invoke(view.ref, call, combined, view.controller.signal)
       combined.throwIfAborted()
-      if (view.repository !== this.repository()) throw new Error('Stale backend')
+      if (view.repository !== this.repository()) throw new PluginPageError('unavailable')
       return json
     } finally {
       view.pending--

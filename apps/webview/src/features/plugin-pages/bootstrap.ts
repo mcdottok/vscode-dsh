@@ -50,34 +50,98 @@ window.addEventListener(
       },
       true,
     )
-    const pending = new Map<number, (json?: string) => void>()
+    type Reply = { seq: number; json?: string; error?: string }
+    const pending = new Map<number, { timer: number; done: (reply: Reply) => void }>()
     let seq = 0
-    port.onmessage = ({ data: reply }: MessageEvent<{ seq: number; json?: string }>) => {
-      pending.get(reply.seq)?.(reply.json)
-      pending.delete(reply.seq)
+    const failures = new Set([
+      'unsupported',
+      'validation',
+      'conflict',
+      'unavailable',
+      'outcome-unknown',
+      'expired',
+      'declined',
+    ])
+    const respond = (reply: Reply): Response => {
+      if (reply.json !== undefined)
+        return new Response(reply.json, { status: 200, headers: { 'content-type': 'application/json' } })
+      if (reply.error !== undefined && failures.has(reply.error)) {
+        const status =
+          reply.error === 'validation'
+            ? 422
+            : reply.error === 'conflict'
+              ? 409
+              : reply.error === 'expired'
+                ? 410
+                : reply.error === 'outcome-unknown'
+                  ? 504
+                  : reply.error === 'unsupported'
+                    ? 400
+                    : reply.error === 'declined'
+                      ? 403
+                      : 503
+        return new Response(JSON.stringify({ error: reply.error }), {
+          status,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return new Response(null, { status: 403 })
     }
     const limited = (): void => {
       if (!data.probe) port.postMessage({ kind: 'limited' })
     }
-    const request = (call: unknown, approval = false): Promise<Response> =>
+    port.onmessage = ({ data: reply }: MessageEvent<Reply>) => {
+      if (!reply || typeof reply !== 'object' || typeof reply.seq !== 'number') return
+      const waiting = pending.get(reply.seq)
+      if (!waiting) return
+      pending.delete(reply.seq)
+      window.clearTimeout(waiting.timer)
+      waiting.done(reply)
+    }
+    const request = (call: unknown, approval = false, background = false): Promise<Response> =>
       new Promise((resolve, reject) => {
         if (data.probe || pending.size >= 4) {
           reject(new Error('Unavailable'))
           return
         }
         const id = ++seq
-        const timer = window.setTimeout(fail, approval ? 75000 : 12000)
-        pending.set(id, (json) => {
-          window.clearTimeout(timer)
-          resolve(
-            new Response(json ?? null, {
-              status: json === undefined ? 403 : 200,
-              headers: { 'content-type': 'application/json' },
-            }),
-          )
-        })
+        const method =
+          call && typeof call === 'object' && 'method' in call && typeof call.method === 'string'
+            ? call.method
+            : ''
+        const mutation = method === 'POST' || method === 'collection.write'
+        const timer = window.setTimeout(
+          () => {
+            const waiting = pending.get(id)
+            if (!waiting) return
+            pending.delete(id)
+            // A lost write reply is ambiguous, not proof that nothing happened. Keep
+            // the page alive so it can reconcile or retry the same operation id.
+            waiting.done({ seq: id, error: background || !mutation ? 'unavailable' : 'outcome-unknown' })
+          },
+          approval ? 75000 : 12000,
+        )
+        pending.set(id, { timer, done: (reply) => resolve(respond(reply)) })
         port.postMessage({ kind: 'call', seq: id, call })
       })
+    const unwrap = async (response: Response): Promise<unknown> => {
+      if (response.ok) return response.json()
+      let code = 'unavailable'
+      try {
+        const body: unknown = await response.json()
+        if (
+          body &&
+          typeof body === 'object' &&
+          'error' in body &&
+          typeof body.error === 'string' &&
+          failures.has(body.error)
+        )
+          code = body.error
+      } catch {
+        // A legacy carrier may return an empty or non-JSON refusal.
+      }
+      throw new Error(code)
+    }
     window.fetch = (input, init = {}) =>
       new Promise((resolve) => {
         const headers = new Headers(init.headers)
@@ -153,16 +217,17 @@ window.addEventListener(
           probe: data.probe,
           unsupported: limited,
           standalone: () => port.postMessage({ kind: 'standalone' }),
-          write: async (namespace, change) => {
-            const response = await request({ method: 'collection.write', namespace, change }, true)
-            if (!response.ok) throw new Error('Unavailable')
-            return response.json() as Promise<unknown>
+          write: async (namespace, change, operationId) => {
+            return unwrap(
+              await request(
+                { method: 'collection.write', namespace, change, ...(operationId ? { operationId } : {}) },
+                true,
+              ),
+            )
           },
-          list: async (namespace) => {
-            const response = await request({ method: 'collection.list', namespace })
-            if (!response.ok) throw new Error('Unavailable')
-            return response.json() as Promise<unknown>
-          },
+          list: async (namespace) => unwrap(await request({ method: 'collection.list', namespace })),
+          refresh: async (namespace) =>
+            unwrap(await request({ method: 'collection.list', namespace, purpose: 'refresh' }, false, true)),
           registered: (title, iconPath) => {
             if (data.probe) {
               port.postMessage({ kind: 'registered', title, iconPath })
@@ -173,6 +238,7 @@ window.addEventListener(
       )
       const cleanup = (): void => {
         observer.disconnect()
+        for (const waiting of pending.values()) window.clearTimeout(waiting.timer)
         pending.clear()
         dispose()
         port.close()

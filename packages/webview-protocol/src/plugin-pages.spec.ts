@@ -108,3 +108,53 @@ it('restricts mutations to bounded flat collection edits', () => {
     expect(pageCallSchema.safeParse({ ...call, change }).success).toBe(false)
   }
 })
+
+it('accepts only canonical operation ids on mutations and typed non-diagnostic errors', () => {
+  const operationId = crypto.randomUUID()
+  const write = { method: 'collection.write', namespace: 'items', change: { operation: 'delete', id: 'row' } }
+  const post = { method: 'POST', path: '/demo/save', body: '{"ok":true}' }
+  for (const item of [
+    { ...write, operationId },
+    { ...post, operationId },
+    { ...write, operationId: undefined },
+  ])
+    expect(pageCallSchema.safeParse(item).success).toBe(true)
+  for (const bad of [
+    operationId.toUpperCase(),
+    '00000000-0000-0000-0000-000000000000',
+    operationId.slice(1),
+    operationId + '0',
+  ])
+    for (const item of [write, post])
+      expect(pageCallSchema.safeParse({ ...item, operationId: bad }).success).toBe(false)
+  for (const item of [
+    { method: 'GET', path: '/demo/state', operationId },
+    { method: 'collection.list', namespace: 'items', operationId },
+    { ...write, purpose: 'refresh' },
+    { ...post, purpose: 'refresh' },
+    { method: 'collection.list', namespace: 'items', purpose: 'poll' },
+  ])
+    expect(pageCallSchema.safeParse(item).success).toBe(false)
+  expect(
+    pageCallSchema.safeParse({ method: 'collection.list', namespace: 'items', purpose: 'refresh' }).success,
+  ).toBe(true)
+  for (const code of [
+    'unsupported',
+    'validation',
+    'conflict',
+    'unavailable',
+    'outcome-unknown',
+    'expired',
+    'declined',
+  ]) {
+    expect(pageResponse.parse({ kind: 'error', code })).toEqual({ kind: 'error', code })
+  }
+  for (const response of [
+    { kind: 'error' },
+    { kind: 'error', code: 'forbidden' },
+    { kind: 'error', code: 'VALIDATION' },
+    { kind: 'error', code: 'unavailable', message: 'backend stack' },
+  ]) {
+    expect(pageResponse.safeParse(response).success).toBe(false)
+  }
+})

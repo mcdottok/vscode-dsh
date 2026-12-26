@@ -54,13 +54,6 @@
   overflow: auto;
   color: var(--dsh-muted);
 }
-.dsh-plugin-page-approval {
-  overflow-wrap: anywhere;
-  max-height: 50%;
-}
-.dsh-plugin-page-approval button {
-  margin: var(--dsh-space-1);
-}
 .dsh-plugin-page__body {
   min-height: 0;
   flex: 1;

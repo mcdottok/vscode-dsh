@@ -7,6 +7,8 @@ import {
   isCollectionChange,
   type CollectionChange,
   isPageJson,
+  isPluginPageOperationId,
+  pluginPageFailureCodes,
 } from '@dsh-vscode/domain'
 import { requestBase } from './request-common.js'
 
@@ -17,6 +19,7 @@ export const pageCallSchema = z.discriminatedUnion('method', [
   z.strictObject({
     method: z.literal('collection.list'),
     namespace: z.string().max(64).refine(isPageCollection),
+    purpose: z.literal('refresh').optional(),
   }),
   z.strictObject({
     method: z.literal('collection.write'),
@@ -24,6 +27,7 @@ export const pageCallSchema = z.discriminatedUnion('method', [
     change: z
       .custom<CollectionChange>(isCollectionChange)
       .refine((change) => new TextEncoder().encode(JSON.stringify(change)).length <= 65536),
+    operationId: z.string().refine(isPluginPageOperationId).optional(),
   }),
   z.strictObject({ method: z.literal('GET'), path: z.string().max(256).refine(isPageRead) }),
   z.strictObject({
@@ -33,6 +37,7 @@ export const pageCallSchema = z.discriminatedUnion('method', [
       .string()
       .max(65536)
       .refine((text) => isPageJson(text, 65536)),
+    operationId: z.string().refine(isPluginPageOperationId).optional(),
   }),
 ])
 const entry = z.strictObject({
@@ -116,6 +121,7 @@ export const pageResponse = z.discriminatedUnion('kind', [
       .refine((text) => isPageJson(text, 262144)),
   }),
   z.strictObject({ kind: z.literal('closed') }),
+  z.strictObject({ kind: z.literal('error'), code: z.enum(pluginPageFailureCodes) }),
   z.strictObject({ kind: z.literal('unavailable') }),
 ])
 export type PageRequest = z.infer<(typeof pluginPageRequests)[number]>

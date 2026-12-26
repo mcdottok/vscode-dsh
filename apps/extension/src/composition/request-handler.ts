@@ -4,7 +4,7 @@ import { version as osVersion } from 'node:os'
 import { sessionTargets } from './session-targets.js'
 import { SidebarHandoff } from './sidebar-handoff.js'
 import { hasPendingWorkspaceHandoff, workspaceBrowser, workspaceMenuAction } from './workspace-browser.js'
-import { AppError } from '@dsh-vscode/domain'
+import { AppError, PluginPageError } from '@dsh-vscode/domain'
 import { PluginPages } from '@dsh-vscode/application'
 import { pageResponse, pageSourceResponse } from '@dsh-vscode/webview-protocol'
 import type { WebviewRequest } from '@dsh-vscode/webview-protocol'
@@ -19,6 +19,7 @@ import { WebviewMessageRouter } from '../view/message-router.js'
 import { publicWorkspaceSummary } from '../view/public-value.js'
 import { normalizeOptionalProviderApiKey, requestProviderSecret } from '../vscode/credential-input.js'
 import { createAttachmentRequestHandler, isAttachmentRequest } from './attachment-request-handler.js'
+import { confirmPluginPageWrite } from './plugin-page-confirmation.js'
 import { CustomProviderRequests } from './custom-provider-requests.js'
 import {
   publicValue as projectPublicValue,
@@ -334,7 +335,10 @@ export function createRequestGateway(deps: RequestGatewayDependencies): RequestG
     )
   }
 
-  const pluginPages = new PluginPages(() => backendService.requireBackend().pluginPages)
+  const pluginPages = new PluginPages(
+    () => backendService.requireBackend().pluginPages,
+    confirmPluginPageWrite,
+  )
   let openingConnection: { readonly abort: AbortController; readonly promise: Promise<unknown> } | undefined
   const handleRequest = async (
     request: WebviewRequest,
@@ -989,9 +993,11 @@ export function createRequestGateway(deps: RequestGatewayDependencies): RequestG
             pluginPages.close(surfaceId, request.payload.view)
             return { kind: 'closed' }
         }
-      } catch {
+      } catch (error) {
         // Third-party exceptions, endpoint information and payloads are never diagnostic strings.
-        return { kind: 'unavailable' }
+        return error instanceof PluginPageError
+          ? pageResponse.parse({ kind: 'error', code: error.code })
+          : { kind: 'unavailable' }
       }
     }
     if (request.type === 'plugin.inventory')

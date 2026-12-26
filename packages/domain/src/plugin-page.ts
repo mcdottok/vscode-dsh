@@ -9,6 +9,39 @@ export interface PluginPageCandidate {
   readonly icon?: string
 }
 
+/** Coarse, non-diagnostic outcomes safe to cross the plugin/editor boundary. */
+export const pluginPageFailureCodes = [
+  'unsupported',
+  'validation',
+  'conflict',
+  'unavailable',
+  'outcome-unknown',
+  'expired',
+  'declined',
+] as const
+export type PluginPageFailureCode = (typeof pluginPageFailureCodes)[number]
+
+export function isPluginPageFailureCode(value: unknown): value is PluginPageFailureCode {
+  return typeof value === 'string' && (pluginPageFailureCodes as readonly string[]).includes(value)
+}
+
+export class PluginPageError extends Error {
+  readonly code: PluginPageFailureCode
+  constructor(code: PluginPageFailureCode, options?: ErrorOptions) {
+    super(code, options)
+    this.name = 'PluginPageError'
+    this.code = code
+  }
+}
+
+/** Caller-chosen key for one logical mutation. Reusing it allows a lost reply to be retried safely. */
+export function isPluginPageOperationId(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u.test(value)
+  )
+}
+
 export type PluginPageJson =
   null | boolean | number | string | readonly PluginPageJson[] | { readonly [key: string]: PluginPageJson }
 export const collectionOperations = ['create', 'update', 'setPinned', 'delete'] as const
@@ -68,10 +101,24 @@ export function isCollectionChange(value: unknown): value is CollectionChange {
 }
 
 export type PluginPageCall =
-  | { readonly method: 'collection.write'; readonly namespace: string; readonly change: CollectionChange }
-  | { readonly method: 'collection.list'; readonly namespace: string }
+  | {
+      readonly method: 'collection.write'
+      readonly namespace: string
+      readonly change: CollectionChange
+      readonly operationId?: string | undefined
+    }
+  | {
+      readonly method: 'collection.list'
+      readonly namespace: string
+      readonly purpose?: 'refresh' | undefined
+    }
   | { readonly method: 'GET'; readonly path: string }
-  | { readonly method: 'POST'; readonly path: string; readonly body: string }
+  | {
+      readonly method: 'POST'
+      readonly path: string
+      readonly body: string
+      readonly operationId?: string | undefined
+    }
 
 export interface PluginPageRepository {
   list(locale: string, signal?: AbortSignal): Promise<readonly PluginPageCandidate[]>

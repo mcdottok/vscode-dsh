@@ -53,7 +53,7 @@ interface Fixture {
   service: () => Context['remote']['items'] | undefined
 }
 
-function setup(probe: boolean, owner = id): Fixture {
+function setup(probe: boolean, owner = id, refresh?: Mock): Fixture {
   const registered = vi.fn(),
     write = vi.fn().mockResolvedValue({ value: { id: 'a' } }),
     list = vi.fn().mockResolvedValue([{ title: 'example' }]),
@@ -101,9 +101,12 @@ function setup(probe: boolean, owner = id): Fixture {
         },
       }),
     fail,
-    { probe, registered, list, write, unsupported },
+    { probe, registered, list, write, unsupported, ...(refresh ? { refresh } : {}) },
   )
   return { registered, list, write, unsupported, fail, release, service: () => service }
+}
+async function flushMicrotasks(): Promise<void> {
+  for (let turn = 0; turn < 12; turn++) await Promise.resolve()
 }
 it('shares only opaque semantic colors with the frame stylesheet', () => {
   try {
@@ -215,7 +218,12 @@ it('requires both declarations, signals local refresh and closes pending watcher
     ok: true,
     value: { id: 'a' },
   })
-  expect(test.write).toHaveBeenCalledExactlyOnceWith('items', { operation: 'create', fields })
+  expect(test.write).toHaveBeenCalledOnce()
+  expect(test.write.mock.calls[0]?.[0]).toBe('items')
+  expect(test.write.mock.calls[0]?.[1]).toEqual({ operation: 'create', fields })
+  expect(test.write.mock.calls[0]?.[2]).toMatch(
+    /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u,
+  )
   await expect(changed).resolves.toMatchObject({ done: false })
   const closed = watch.next()
   dispose?.()
@@ -264,4 +272,174 @@ it('shares simultaneous identical updates without replaying writes or merging ot
   expect(test.write).toHaveBeenCalledOnce()
   await service.update('a', { text: 'value' })
   expect(test.write).toHaveBeenCalledTimes(2)
+})
+
+it('polls only with an active watcher, reports external data changes and follows server permissions', async () => {
+  const before = { items: [{ id: 'a', title: 'before' }], operations: ['update'] }
+  const after = { items: [{ id: 'a', title: 'after' }], operations: [] }
+  const later = { items: [{ id: 'a', title: 'later' }], operations: ['update'] }
+  const refresh = vi.fn().mockResolvedValue(before)
+  const test = setup(false, id, refresh)
+  await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toBe('Board'))
+  const service = test.service()!
+  test.list.mockResolvedValue(before)
+  await service.list()
+  vi.useFakeTimers()
+  try {
+    await vi.advanceTimersByTimeAsync(4000)
+    await flushMicrotasks()
+    expect(refresh).not.toHaveBeenCalled()
+    refresh.mockResolvedValueOnce(after)
+    const watch = service.watch()
+    const changed = watch.next()
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushMicrotasks()
+    await expect(changed).resolves.toMatchObject({ done: false })
+    expect(refresh).toHaveBeenCalledExactlyOnceWith('items')
+    await expect(service.update('a', { title: 'lost permission' })).resolves.toEqual({
+      ok: false,
+      error: { message: 'Unsupported' },
+    })
+    expect(test.write).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(4000)
+    await flushMicrotasks()
+    expect(refresh).toHaveBeenCalledOnce()
+
+    const unchanged = watch.next()
+    refresh.mockResolvedValueOnce(after)
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushMicrotasks()
+    expect(refresh).toHaveBeenCalledTimes(2)
+    let settled = false
+    void unchanged.then(() => (settled = true))
+    await flushMicrotasks()
+    expect(settled).toBe(false)
+    refresh.mockResolvedValueOnce(later)
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushMicrotasks()
+    await expect(unchanged).resolves.toMatchObject({ done: false })
+    expect(refresh).toHaveBeenCalledTimes(3)
+    await watch.return(undefined)
+    await expect(service.update('a', { title: 'restored' })).resolves.toMatchObject({ ok: true })
+    expect(test.write).toHaveBeenCalledOnce()
+  } finally {
+    dispose?.()
+    vi.useRealTimers()
+  }
+})
+
+it('keeps the previous permissions after a failed background refresh and pauses polling while hidden', async () => {
+  const initial = { items: [{ id: 'a' }], operations: ['update'] }
+  const resolved = { items: [{ id: 'a', title: 'server changed' }], operations: ['update'] }
+  const refresh = vi
+    .fn()
+    .mockResolvedValue(initial)
+    .mockRejectedValueOnce(new Error('temporary transport failure'))
+  const test = setup(false, id, refresh)
+  await vi.waitFor(() => expect(document.querySelector('main')?.textContent).toBe('Board'))
+  const service = test.service()!
+  test.list.mockResolvedValue(initial)
+  await service.list()
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+  vi.useFakeTimers()
+  try {
+    const watch = service.watch()
+    let changed = watch.next()
+    await vi.advanceTimersByTimeAsync(5000)
+    await flushMicrotasks()
+    expect(refresh).not.toHaveBeenCalled()
+    visibility.mockReturnValue('visible')
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushMicrotasks()
+    expect(refresh).toHaveBeenCalledExactlyOnceWith('items')
+    let settled = false
+    void changed.then(() => (settled = true))
+    await flushMicrotasks()
+    expect(settled).toBe(false)
+    test.write.mockResolvedValueOnce({ value: { id: 'a' } })
+    await expect(service.update('a', { title: 'still allowed' })).resolves.toMatchObject({ ok: true })
+    await expect(changed).resolves.toMatchObject({ done: false })
+    expect(test.write).toHaveBeenCalledOnce()
+    await watch.return(undefined)
+    const next = service.watch()
+    changed = next.next()
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushMicrotasks()
+    expect(refresh).toHaveBeenCalledTimes(2)
+    let rebaselined = false
+    void changed.then(() => (rebaselined = true))
+    await flushMicrotasks()
+    expect(rebaselined).toBe(false)
+    refresh.mockResolvedValueOnce(resolved)
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushMicrotasks()
+    await expect(changed).resolves.toMatchObject({ done: false })
+    expect(refresh).toHaveBeenCalledTimes(3)
+    await next.return(undefined)
+  } finally {
+    dispose?.()
+    vi.useRealTimers()
+    visibility.mockRestore()
+  }
+})
+
+it('reuses one operation id only for an ambiguous write, and generates fresh ids for new intents', async () => {
+  const test = setup(false)
+  document.documentElement.lang = 'en'
+  try {
+    await vi.waitFor(() => expect(test.service()).toBeDefined())
+    const service = test.service()!
+    test.list.mockResolvedValue({ items: [{ id: 'a' }], operations: ['update'] })
+    await service.list()
+    const operationIds = (): string[] => test.write.mock.calls.map((call) => call[2] as string)
+    const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u
+
+    test.write.mockRejectedValueOnce(new Error('outcome-unknown'))
+    await expect(service.update('a', { title: 'retry me' })).resolves.toEqual({
+      ok: false,
+      error: {
+        code: 'outcome-unknown',
+        message:
+          'No reliable reply arrived. The change may have been applied. Refresh to verify before retrying.',
+      },
+    })
+    test.write.mockRejectedValueOnce(new Error('transport offline'))
+    await expect(service.update('a', { title: 'retry me' })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'unavailable' },
+    })
+    test.write.mockResolvedValueOnce({ value: { id: 'a' } })
+    await expect(service.update('a', { title: 'retry me' })).resolves.toEqual({
+      ok: true,
+      value: { id: 'a' },
+    })
+    expect(operationIds()).toHaveLength(3)
+    expect(new Set(operationIds()).size).toBe(1)
+    expect(operationIds()[0]).toMatch(uuid)
+    await expect(service.update('a', { title: 'retry me' })).resolves.toMatchObject({ ok: true })
+    expect(operationIds()).toHaveLength(4)
+    expect(operationIds()[3]).not.toBe(operationIds()[0])
+
+    test.write.mockResolvedValueOnce({})
+    await expect(service.update('a', { title: 'missing value' })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'outcome-unknown' },
+    })
+    test.write.mockResolvedValueOnce({ value: { id: 'a' } })
+    await expect(service.update('a', { title: 'missing value' })).resolves.toMatchObject({ ok: true })
+    expect(operationIds()[4]).toBe(operationIds()[5])
+
+    document.documentElement.lang = 'zh-CN'
+    test.write.mockRejectedValueOnce(new Error('validation'))
+    await expect(service.update('a', { title: 'bad input' })).resolves.toEqual({
+      ok: false,
+      error: { code: 'validation', message: '保存失败，请检查填写的内容后重试。' },
+    })
+    test.write.mockResolvedValueOnce({ value: { id: 'a' } })
+    await expect(service.update('a', { title: 'bad input' })).resolves.toMatchObject({ ok: true })
+    expect(operationIds()[6]).not.toBe(operationIds()[7])
+    expect(test.fail).not.toHaveBeenCalled()
+  } finally {
+    document.documentElement.lang = ''
+  }
 })

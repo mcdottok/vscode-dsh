@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, render, screen, fireEvent, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { it, expect, afterEach, vi } from 'vitest'
 import { PluginPageDrawer, usePageDirectory } from './PluginPages.js'
 import { runPage, type OpenPage } from './sandbox.js'
@@ -115,26 +115,17 @@ it('renders the page shell, isolates errors, retries and aborts old instances on
   expect(close).toHaveBeenCalledWith(undefined)
 })
 
-it('requests page-scoped editing and cancels a pending deletion on exit', async () => {
+it('shows typed edit failures without a Webview approval dialog', () => {
   const store = fixture()
-  vi.mocked(runPage).mockResolvedValue(entry)
-  const { unmount } = render(
-    <PluginPageDrawer store={store} state={store} page={{ ...page, status: 'ready' }} />,
-  )
-  const [, , , signal, target] = vi.mocked(runPage).mock.calls[0]!
-  let decision: Promise<boolean> | undefined
-  act(() => {
-    decision = target?.confirmWrite?.({ operation: 'create', fields: { name: 'row' } }, signal)
+  const notice = vi.fn()
+  vi.mocked(runPage).mockImplementation((candidate, _locale, _send, _signal, target) => {
+    target?.notice?.('validation')
+    return Promise.resolve(candidate)
   })
-  expect(screen.getByRole('alert').textContent).toContain(entry.moduleName)
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Allow editing' }))
-  await expect(decision).resolves.toBe(true)
-  act(() => {
-    decision = target?.confirmWrite?.({ operation: 'delete', id: 'row-1' }, signal)
-  })
-  expect(screen.getByRole('alert').textContent).toContain('row-1')
-  expect(screen.getByRole('button', { name: 'Confirm deletion' })).toBeTruthy()
-  unmount()
-  await expect(decision).resolves.toBe(false)
+  render(<PluginPageDrawer store={store} state={store} page={{ ...page, status: 'ready' }} />)
+  expect(screen.getByRole('status').textContent).toContain('rejected')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Allow editing' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /delete/iu })).toBeNull()
+  expect(notice).not.toHaveBeenCalled()
 })

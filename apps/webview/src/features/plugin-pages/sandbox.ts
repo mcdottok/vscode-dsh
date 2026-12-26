@@ -1,4 +1,3 @@
-import type { CollectionChange } from '@dsh-vscode/domain'
 import {
   pageCallSchema,
   type PageEntry,
@@ -10,7 +9,15 @@ import { frameTheme } from './frame-theme.js'
 
 declare const __DSH_PLUGIN_BOOTSTRAP__: string
 export type PageSender = (request: PageRequest, signal?: AbortSignal) => Promise<PageResponse>
-export type PageNotice = 'standalone' | 'private' | 'readonly' | 'limited'
+export type PageNotice =
+  | 'standalone'
+  | 'private'
+  | 'readonly'
+  | 'limited'
+  | 'validation'
+  | 'conflict'
+  | 'expired'
+  | 'outcome-unknown'
 export type PageStatus = 'loading' | 'ready' | 'failed' | 'denied' | 'unsupported'
 export type SidebarPage = PageEntry & { iconPath?: string }
 export interface OpenPage {
@@ -24,7 +31,6 @@ interface RenderTarget {
   view: string
   dismiss: () => void
   status: (status: PageStatus) => void
-  confirmWrite?: (change: CollectionChange, signal: AbortSignal) => Promise<boolean>
   notice?: (notice: PageNotice | undefined) => void
 }
 
@@ -91,7 +97,7 @@ export function runPage(
   return new Promise<SidebarPage>((resolve, reject) => {
     const controller = new AbortController()
     const frame = document.createElement('iframe')
-    frame.sandbox.add('allow-scripts')
+    frame.setAttribute('sandbox', 'allow-scripts')
     frame.referrerPolicy = 'no-referrer'
     frame.title = entry.title ?? entry.moduleName
     frame.hidden = !target
@@ -108,7 +114,6 @@ export function runPage(
     let receivedData = false
     let readonly = false
     let collection: string | undefined
-    let editsApproved = false
     let changing = false
     const operations = new Set<string>()
     let privateFields = false
@@ -117,8 +122,12 @@ export function runPage(
       restricted = true
       if (!readonly && !privateFields) target?.notice?.('limited')
     }
-    const denied = (id: number): void => {
+    const denied = (id: number, background = false): void => {
       if (controller.signal.aborted) return
+      if (background) {
+        port.postMessage({ seq: id, error: 'unavailable' })
+        return
+      }
       if (!receivedData && pending === 0) return fail('denied')
       port.postMessage({ seq: id })
       limited()
@@ -203,8 +212,10 @@ export function runPage(
         return fail()
       const id = ++seq
       const parsed = pageCallSchema.safeParse(data.call)
-      if (!parsed.success || changing) return denied(id)
+      if (!parsed.success) return denied(id)
       const call = parsed.data
+      const background = call.method === 'collection.list' && call.purpose === 'refresh'
+      if (changing) return denied(id, background)
       if (call.method === 'POST' && (readonly || collection)) return denied(id)
       if (call.method === 'collection.list') {
         if (collection && collection !== call.namespace) return denied(id)
@@ -226,12 +237,7 @@ export function runPage(
         changing = true
       }
       pending++
-      const dispatch = async (): Promise<PageResponse | undefined> => {
-        if (call.method === 'collection.write' && (!editsApproved || call.change.operation === 'delete')) {
-          const accepted = await target.confirmWrite?.(call.change, controller.signal)
-          if (!accepted || controller.signal.aborted) return undefined
-          if (call.change.operation !== 'delete') editsApproved = true
-        }
+      const dispatch = async (): Promise<PageResponse> => {
         return send(
           {
             type: 'plugin.page.call',
@@ -247,7 +253,28 @@ export function runPage(
           pending--
           if (call.method === 'collection.write') changing = false
           if (controller.signal.aborted) return
-          if (response?.kind !== 'data') return denied(id)
+          if (response?.kind === 'error') {
+            if (background) {
+              port.postMessage({
+                seq: id,
+                error: response.code === 'expired' ? 'unavailable' : response.code,
+              })
+              return
+            }
+            if (response.code === 'expired') operations.clear()
+            if (
+              response.code === 'validation' ||
+              response.code === 'conflict' ||
+              response.code === 'expired' ||
+              response.code === 'outcome-unknown'
+            ) {
+              restricted = true
+              if (!readonly && !privateFields) target.notice?.(response.code)
+            } else if (response.code !== 'declined') limited()
+            port.postMessage({ seq: id, error: response.code })
+            return
+          }
+          if (response?.kind !== 'data') return denied(id, background)
           if (call.method === 'collection.list') {
             const result: unknown = JSON.parse(response.json)
             operations.clear()
