@@ -57,3 +57,36 @@ it('does not admit an opening page when it closes before its bundle arrives', as
   await expect(pending).rejects.toThrow()
   await expect(pages.invoke('side', 'view', 1, call, signal)).rejects.toThrow()
 })
+
+it('binds edits to one open page and refuses overlapping or replayed writes', async () => {
+  const invoke = vi.fn<PluginPageRepository['invoke']>()
+  const pagesRepo: PluginPageRepository = {
+    invoke,
+    source: () => Promise.resolve('source'),
+    list: vi.fn(),
+    dispose: vi.fn(),
+  }
+  const pages = new PluginPages(() => pagesRepo)
+  await pages.source('sidebar', 'entry', 'one', signal)
+  let finish!: (json: string) => void
+  invoke.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+  )
+  const edit = {
+    method: 'collection.write',
+    namespace: 'items',
+    change: { operation: 'delete', id: 'row' },
+  } as const
+  const pending = pages.invoke('sidebar', 'one', 1, edit, signal)
+  const lifetime = invoke.mock.calls[0]?.[3]
+  await expect(pages.invoke('sidebar', 'one', 2, edit, signal)).rejects.toThrow()
+  await expect(pages.invoke('sidebar', 'one', 2, edit, signal)).rejects.toThrow()
+  pages.close('sidebar')
+  expect(lifetime?.aborted).toBe(true)
+  finish('{"value":true}')
+  await expect(pending).rejects.toThrow()
+  expect(invoke).toHaveBeenCalledOnce()
+})

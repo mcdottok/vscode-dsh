@@ -109,6 +109,15 @@ export function PluginPageDrawer({
   useDismissibleLayer({ open: true, refs: [dialog], trapFocus: true, onDismiss: close })
   const { entry, view } = page
   const [notice, setNotice] = useState<{ view: string; kind: PageNotice }>()
+  const [approval, setApproval] = useState<{
+    view: string
+    deleteId?: string
+    finish: (allow: boolean) => void
+  }>()
+  const cancelApproval = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (approval?.view === view) cancelApproval.current?.focus()
+  }, [approval, view])
   const key = generation(state, locale)
   const active = page.generation === key
   const replacement =
@@ -134,6 +143,19 @@ export function PluginPageDrawer({
       container: content.current,
       view,
       dismiss: () => store.setDrawer(undefined),
+      confirmWrite: (change, signal) =>
+        new Promise<boolean>((resolve) => {
+          const cancel = (): void => finish(false)
+          const timer = window.setTimeout(cancel, 60000)
+          const finish = (allow: boolean): void => {
+            window.clearTimeout(timer)
+            signal.removeEventListener('abort', cancel)
+            setApproval((current) => (current?.finish === finish ? undefined : current))
+            resolve(allow && !signal.aborted)
+          }
+          signal.addEventListener('abort', cancel, { once: true })
+          setApproval({ view, finish, ...(change.operation === 'delete' ? { deleteId: change.id } : {}) })
+        }),
       notice: (kind) => setNotice(kind ? { view, kind } : undefined),
       status: (value) => {
         reported = true
@@ -166,7 +188,26 @@ export function PluginPageDrawer({
             <Icon name="close" />
           </button>
         </header>
-        {status === 'ready' && notice?.view === view ? (
+        {status === 'ready' && approval?.view === view ? (
+          <div role="alert" className="dsh-plugin-page-approval">
+            <p>
+              {approval.deleteId
+                ? t('pluginPages.confirmDelete', { module: entry.moduleName, id: approval.deleteId })
+                : t('pluginPages.confirmEdit', { module: entry.moduleName })}
+            </p>
+            <button
+              type="button"
+              ref={cancelApproval}
+              className="dsh-button"
+              onClick={() => approval.finish(false)}
+            >
+              {t('pluginPages.cancel')}
+            </button>
+            <button type="button" className="dsh-button" onClick={() => approval.finish(true)}>
+              {approval.deleteId ? t('pluginPages.delete') : t('pluginPages.allow')}
+            </button>
+          </div>
+        ) : status === 'ready' && notice?.view === view ? (
           <div role="status">
             {notice.kind === 'standalone'
               ? t('pluginPages.standalone')

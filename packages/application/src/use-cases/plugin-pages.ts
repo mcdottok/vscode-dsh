@@ -8,6 +8,7 @@ interface View {
   ready: boolean
   seq: number
   pending: number
+  writing: boolean
 }
 
 /** One open instance per surface. Discovery runs without a view and cannot issue data calls. */
@@ -31,7 +32,16 @@ export class PluginPages {
     const view =
       id === undefined
         ? undefined
-        : { ref, id, repository, controller: new AbortController(), ready: false, seq: 0, pending: 0 }
+        : {
+            ref,
+            id,
+            repository,
+            controller: new AbortController(),
+            writing: false,
+            ready: false,
+            seq: 0,
+            pending: 0,
+          }
     if (view) {
       this.close(surface)
       this.views.set(surface, view)
@@ -65,16 +75,20 @@ export class PluginPages {
     )
       throw new Error('Inactive page')
     view.seq = seq
+    const writing = call.method === 'collection.write'
+    if (view.writing || (writing && view.pending !== 0)) throw new Error('Page busy')
+    view.writing = writing
     view.pending++
     try {
       const combined = AbortSignal.any([signal, view.controller.signal])
       combined.throwIfAborted()
-      const json = await view.repository.invoke(view.ref, call, combined)
+      const json = await view.repository.invoke(view.ref, call, combined, view.controller.signal)
       combined.throwIfAborted()
       if (view.repository !== this.repository()) throw new Error('Stale backend')
       return json
     } finally {
       view.pending--
+      if (writing) view.writing = false
     }
   }
   public close(surface: string, id?: string): void {

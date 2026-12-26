@@ -5,6 +5,10 @@ import {
   isPagePath,
   isPageRead,
   isPageCollection,
+  isCollectionChange,
+  isCollectionId,
+  collectionOperations,
+  type CollectionOperation,
   pluginLocalizedText,
   pluginPageSourceBytes,
   type PluginPageCall,
@@ -110,6 +114,10 @@ interface Generation {
 }
 
 export class Rc305PluginPages implements PluginPageRepository {
+  private readonly grants = new WeakMap<
+    AbortSignal,
+    { ref: string; namespace: string; grant: string; operations: CollectionOperation[]; ids: Set<string> }
+  >()
   private current: Generation | undefined
   private closed = false
   public constructor(
@@ -261,10 +269,17 @@ export class Rc305PluginPages implements PluginPageRepository {
     if (!source || hasPrivateValue(source, cookie, this.connection.endpoint.baseUrl)) throw unavailable()
     return source
   }
-  public async invoke(ref: string, call: PluginPageCall, signal?: AbortSignal): Promise<string> {
+  public async invoke(
+    ref: string,
+    call: PluginPageCall,
+    signal?: AbortSignal,
+    lifetime?: AbortSignal,
+  ): Promise<string> {
+    lifetime?.throwIfAborted()
     if (
-      call.method === 'collection.list'
-        ? !isPageCollection(call.namespace)
+      'namespace' in call
+        ? !isPageCollection(call.namespace) ||
+          (call.method === 'collection.write' && !isCollectionChange(call.change))
         : call.method === 'GET'
           ? !isPageRead(call.path)
           : call.method !== 'POST' ||
@@ -273,27 +288,101 @@ export class Rc305PluginPages implements PluginPageRepository {
             Buffer.byteLength(call.body) > 65536
     )
       throw unavailable()
-    const { row, combined, cookie } = await this.active(ref, signal)
+    const permission = lifetime && this.grants.get(lifetime)
+    if (call.method === 'collection.list' && lifetime) this.grants.delete(lifetime)
+    if (
+      call.method === 'collection.write' &&
+      (!permission ||
+        permission.ref !== ref ||
+        permission.namespace !== call.namespace ||
+        !permission.operations.includes(call.change.operation) ||
+        ('id' in call.change && !permission.ids.has(call.change.id)))
+    )
+      throw unavailable()
+    const { row, combined, cookie } = await this.active(
+      ref,
+      lifetime ? AbortSignal.any([lifetime, ...(signal ? [signal] : [])]) : signal,
+    )
     const url = new URL('/__vscode_dsh/plugin-page/v1', this.connection.endpoint.baseUrl)
     const headers = {
       Cookie: cookie,
       'X-Dsh-Module': row.moduleName,
       'X-Dsh-Revision': row.revision,
-      ...(call.method === 'collection.list'
-        ? { 'X-Dsh-Collection': call.namespace }
+      ...('namespace' in call
+        ? { 'X-Dsh-Collection': call.namespace, ...(lifetime ? { 'X-Dsh-Collection-Mode': 'edit-v1' } : {}) }
         : { 'X-Dsh-Path': call.path }),
     }
     const options = { redirect: 'error', signal: combined } as const
-    if (call.method === 'collection.list') {
-      const response = await this.connection.fetch(url, { ...options, headers })
+    if ('namespace' in call) {
+      const writing = call.method === 'collection.write'
+      const body = writing ? JSON.stringify(call.change) : undefined
+      if (
+        body &&
+        (Buffer.byteLength(body) > 65536 || hasPrivateValue(body, cookie, this.connection.endpoint.baseUrl))
+      )
+        throw unavailable()
+      const response = await this.connection.fetch(
+        url,
+        writing && permission && body
+          ? {
+              ...options,
+              method: 'POST',
+              headers: { ...headers, 'X-Dsh-Grant': permission.grant, 'Content-Type': 'application/json' },
+              body,
+            }
+          : { ...options, headers },
+      )
       const json = await readPageResource(response, 'application/json', 262144)
       combined.throwIfAborted()
       if (!isPageJson(json, 262144)) throw unavailable()
-      const items: unknown = JSON.parse(json)
-      const canonical = JSON.stringify(items)
-      if (!Array.isArray(items) || hasPrivateValue(canonical, cookie, this.connection.endpoint.baseUrl))
+      const result: unknown = JSON.parse(json)
+      const canonical = JSON.stringify(result)
+      if (hasPrivateValue(canonical, cookie, this.connection.endpoint.baseUrl)) throw unavailable()
+      if (writing) {
+        if (
+          !permission ||
+          canonical.includes(permission.grant) ||
+          !record(result) ||
+          Object.keys(result).length !== 1
+        )
+          throw unavailable()
+        const { value } = result
+        if (call.change.operation === 'delete') {
+          if (typeof value !== 'boolean') throw unavailable()
+          if (value) permission.ids.delete(call.change.id)
+        } else {
+          if (
+            !record(value) ||
+            typeof value.id !== 'string' ||
+            !isCollectionId(value.id) ||
+            ('id' in call.change && call.change.id !== value.id)
+          )
+            throw unavailable()
+          if (editable(value)) permission.ids.add(value.id)
+          else permission.ids.delete(value.id)
+        }
+        return canonical
+      }
+      if (Array.isArray(result)) return canonical
+      if (
+        !lifetime ||
+        !record(result) ||
+        Object.keys(result).length !== 3 ||
+        !Array.isArray(result.items) ||
+        !Array.isArray(result.operations) ||
+        result.operations.length > collectionOperations.length ||
+        typeof result.grant !== 'string' ||
+        !/^([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/u.test(result.grant)
+      )
         throw unavailable()
-      return canonical
+      const { items, grant, operations: offered } = result
+      const operations = collectionOperations.filter((op) => offered.includes(op))
+      if (operations.length !== result.operations.length || JSON.stringify(items).includes(grant))
+        throw unavailable()
+      const ids = new Set<string>()
+      for (const item of items as unknown[]) if (editable(item)) ids.add(item.id)
+      this.grants.set(lifetime, { ref, namespace: call.namespace, grant, operations, ids })
+      return JSON.stringify({ items, operations })
     }
     // The private receipt binds this call to a particular registration. Never fetch the requested path.
     const grant = await this.connection.fetch(url, { ...options, headers })
@@ -314,6 +403,18 @@ export class Rc305PluginPages implements PluginPageRepository {
       throw unavailable()
     return canonical
   }
+}
+
+// Authorize only plain records returned by this view, never task or workspace rows.
+function editable(item: unknown): item is { id: string } {
+  return (
+    record(item) &&
+    typeof item.id === 'string' &&
+    isCollectionId(item.id) &&
+    !('lane' in item) &&
+    !('schedule' in item) &&
+    !('workspace' in item)
+  )
 }
 
 function hasPrivateValue(text: string, cookie: string, origin: string): boolean {

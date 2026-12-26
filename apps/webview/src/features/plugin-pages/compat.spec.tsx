@@ -20,7 +20,17 @@ interface Context {
       component: () => React.ReactElement,
     ): void
   }
-  remote: { $mount(value: unknown): unknown; items: { list(): Promise<unknown>; remove(): Promise<unknown> } }
+  remote: {
+    $mount(value: unknown): unknown
+    items: {
+      list(): Promise<unknown>
+      remove(): Promise<unknown>
+      create(fields: unknown): Promise<unknown>
+      update(id: string, patch: unknown): Promise<unknown>
+      delete(id: string): Promise<unknown>
+      watch(): AsyncGenerator<unknown>
+    }
+  }
   inject(names: string[], callback: () => Promise<void>): void
 }
 let dispose: (() => void) | undefined
@@ -35,6 +45,7 @@ afterEach(() => {
 
 interface Fixture {
   registered: Mock
+  write: Mock
   list: Mock
   unsupported: Mock
   fail: Mock
@@ -44,6 +55,7 @@ interface Fixture {
 
 function setup(probe: boolean, owner = id): Fixture {
   const registered = vi.fn(),
+    write = vi.fn().mockResolvedValue({ value: { id: 'a' } }),
     list = vi.fn().mockResolvedValue([{ title: 'example' }]),
     unsupported = vi.fn(),
     fail = vi.fn()
@@ -64,7 +76,14 @@ function setup(probe: boolean, owner = id): Fixture {
               const ctx = context as unknown as Context
               context.effect(() => release)
               const slots = ctx.get('slots')
-              const result = ctx.remote.$mount({ package: owner, descriptors: [descriptor] })
+              const result = ctx.remote.$mount({
+                package: owner,
+                descriptors: [
+                  descriptor,
+                  { ...descriptor, method: 'update', parameters: [{ wire: 'id' }, { wire: 'patch' }] },
+                  { ...descriptor, method: 'create', parameters: [{ wire: 'input' }] },
+                ],
+              })
               ctx.inject(['remote.items'], async () => {
                 await result
                 service = ctx.remote.items
@@ -82,9 +101,9 @@ function setup(probe: boolean, owner = id): Fixture {
         },
       }),
     fail,
-    { probe, registered, list, unsupported },
+    { probe, registered, list, write, unsupported },
   )
-  return { registered, list, unsupported, fail, release, service: () => service }
+  return { registered, list, write, unsupported, fail, release, service: () => service }
 }
 it('shares only opaque semantic colors with the frame stylesheet', () => {
   try {
@@ -177,4 +196,72 @@ it.each([true, false])('isolates editor tabs, workspace files and timer lifetime
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('requires both declarations, signals local refresh and closes pending watchers', async () => {
+  const test = setup(false)
+  await vi.waitFor(() => expect(test.service()).toBeDefined())
+  const service = test.service()!
+  const fields = { name: 'card' }
+  await service.list()
+  await expect(service.create(fields)).resolves.toMatchObject({ ok: false })
+  expect(test.write).not.toHaveBeenCalled()
+  test.list.mockResolvedValue({ items: [], operations: ['create', 'delete'] })
+  await expect(service.list()).resolves.toEqual({ ok: true, value: [] })
+  await expect(service.delete('a')).resolves.toMatchObject({ ok: false })
+  const watch = service.watch()
+  const changed = watch.next()
+  await expect(service.create({ ...fields, optional: undefined })).resolves.toEqual({
+    ok: true,
+    value: { id: 'a' },
+  })
+  expect(test.write).toHaveBeenCalledExactlyOnceWith('items', { operation: 'create', fields })
+  await expect(changed).resolves.toMatchObject({ done: false })
+  const closed = watch.next()
+  dispose?.()
+  await expect(closed).resolves.toMatchObject({ done: true })
+  await expect(service.create(fields)).resolves.toMatchObject({ ok: false })
+  expect(test.write).toHaveBeenCalledOnce()
+})
+
+it('waits for list permissions when a user saves before the initial read settles', async () => {
+  const test = setup(false)
+  await vi.waitFor(() => expect(test.service()).toBeDefined())
+  const service = test.service()!
+  let reply!: (value: unknown) => void
+  test.list.mockReturnValue(
+    new Promise((resolve) => {
+      reply = resolve
+    }),
+  )
+  const read = service.list()
+  const create = service.create({ title: 'early' })
+  expect(test.write).not.toHaveBeenCalled()
+  reply({ items: [], operations: ['create'] })
+  await read
+  await expect(create).resolves.toMatchObject({ ok: true })
+  expect(test.write).toHaveBeenCalledOnce()
+})
+
+it('shares simultaneous identical updates without replaying writes or merging other records', async () => {
+  const test = setup(false)
+  await vi.waitFor(() => expect(test.service()).toBeDefined())
+  const service = test.service()!
+  test.list.mockResolvedValue({ items: [{ id: 'a' }], operations: ['update'] })
+  await service.list()
+  let reply!: (value: unknown) => void
+  test.write.mockReturnValueOnce(
+    new Promise((resolve) => {
+      reply = resolve
+    }),
+  )
+  const first = service.update('a', { text: 'value' })
+  const second = service.update('a', { text: 'value' })
+  await expect(service.update('b', { text: 'value' })).resolves.toMatchObject({ ok: false })
+  await expect(service.update('a', { text: 'other' })).resolves.toMatchObject({ ok: false })
+  reply({ value: { id: 'a' } })
+  for (const call of [first, second]) await expect(call).resolves.toMatchObject({ ok: true })
+  expect(test.write).toHaveBeenCalledOnce()
+  await service.update('a', { text: 'value' })
+  expect(test.write).toHaveBeenCalledTimes(2)
 })

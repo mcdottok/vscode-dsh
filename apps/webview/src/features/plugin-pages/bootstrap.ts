@@ -59,14 +59,14 @@ window.addEventListener(
     const limited = (): void => {
       if (!data.probe) port.postMessage({ kind: 'limited' })
     }
-    const request = (call: unknown): Promise<Response> =>
+    const request = (call: unknown, approval = false): Promise<Response> =>
       new Promise((resolve, reject) => {
         if (data.probe || pending.size >= 4) {
           reject(new Error('Unavailable'))
           return
         }
         const id = ++seq
-        const timer = window.setTimeout(fail, 12000)
+        const timer = window.setTimeout(fail, approval ? 75000 : 12000)
         pending.set(id, (json) => {
           window.clearTimeout(timer)
           resolve(
@@ -153,6 +153,11 @@ window.addEventListener(
           probe: data.probe,
           unsupported: limited,
           standalone: () => port.postMessage({ kind: 'standalone' }),
+          write: async (namespace, change) => {
+            const response = await request({ method: 'collection.write', namespace, change }, true)
+            if (!response.ok) throw new Error('Unavailable')
+            return response.json() as Promise<unknown>
+          },
           list: async (namespace) => {
             const response = await request({ method: 'collection.list', namespace })
             if (!response.ok) throw new Error('Unavailable')

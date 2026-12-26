@@ -1,4 +1,4 @@
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readPageResource } from '../../../packages/dsh-adapter/src/versions/rc305/plugin-pages.js'
@@ -13,6 +13,7 @@ import {
 import { PluginPages } from '../../../packages/application/src/use-cases/plugin-pages.js'
 import { pageResponse } from '../../../packages/webview-protocol/src/plugin-pages.js'
 
+export const collectionSample = '@zzerx/dsh-plugin-notes'
 export const sample = '@langdex/dsh-keep-fit'
 export const version = '0.3.0-rc.5'
 
@@ -21,6 +22,7 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 export interface SampleBackend {
+  collection?: { bundle: string; invoke: (call: PluginPageCall) => Promise<string> }
   bundle: string
   state(): Promise<string>
   info(): Promise<string>
@@ -45,6 +47,34 @@ export async function withSample(check: Check, reopen?: Check): Promise<void> {
     const observer = process.env.DSH_TEST_OBSERVER
     if (!observer) throw new Error('Missing test companion')
     const companion = '    - id: observer\n      name: "' + observer.replaceAll('\\', '/') + '"\n'
+    const notes = process.env.DSH_UI_NOTES
+    if (notes) {
+      const pkg: unknown = JSON.parse(await readFile(join(notes, 'package.json'), 'utf8'))
+      if (
+        !process.env.DSH_UI_CONNECT ||
+        !record(pkg) ||
+        pkg.name !== collectionSample ||
+        pkg.version !== '0.8.0'
+      )
+        throw new Error('Unexpected collection sample')
+      const profile = join(home, 'profiles', 'web')
+      await mkdir(profile, { recursive: true })
+      await writeFile(
+        join(profile, 'package.json'),
+        JSON.stringify({
+          name: 'dsh-profile-web',
+          private: true,
+          dependencies: { [collectionSample]: pkg.version },
+          dsh: {
+            profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', collectionSample] },
+          },
+        }),
+      )
+      for (const file of ['package.json', 'lib', 'locale', 'assets', 'cordis.patch.yml'])
+        await cp(join(notes, file), join(profile, 'node_modules', collectionSample, file), {
+          recursive: true,
+        })
+    }
     const plugin = '    - id: ui-probe\n      name: "' + sample + '"\n'
     // Regression: both plugins used to wait for webServer, so the first one registered unseen.
     const rows = process.env.DSH_UI_CONNECT ? plugin + companion : companion + plugin
@@ -122,7 +152,26 @@ async function exerciseRuntime(home: string, patchFile: string, check: Check): P
         ownership: 'external',
       })
     }
-    const page = (await pages.list('zh-CN', abort.signal)).find((row) => row.moduleName === sample)
+    const directory = await pages.list('zh-CN', abort.signal)
+    let collection: SampleBackend['collection']
+    if (process.env.DSH_UI_NOTES) {
+      const row = directory.find((item) => item.moduleName === collectionSample)
+      if (!row)
+        throw new Error(
+          'No active collection: ' +
+            String(inventory.entries.find((item) => item.moduleName === collectionSample)?.fiberPhase),
+        )
+      let sequence = 0
+      collection = {
+        bundle: await pages.source('notes', row.ref, 'notes-view', abort.signal),
+        invoke: async (call) => {
+          const json = await pages.invoke('notes', 'notes-view', ++sequence, call, abort.signal)
+          pageResponse.parse({ kind: 'data', json })
+          return json
+        },
+      }
+    }
+    const page = directory.find((row) => row.moduleName === sample)
     if (!page) throw new Error('No active page candidate')
     const bundle = await pages.source('sidebar', page.ref, 'test-view', abort.signal)
     let seq = 0
@@ -172,10 +221,11 @@ async function exerciseRuntime(home: string, patchFile: string, check: Check): P
     })
     if ((await readPageResource(shadow, 'application/json', 256)) !== '{"fixture":true}')
       throw new Error('Shadow fixture absent')
-    await check({ bundle, state, save, info })
+    await check({ ...(collection ? { collection } : {}), bundle, state, save, info })
     if (planCount(await original()) !== planCount(await state()))
       throw new Error('Original plugin state differs')
   } finally {
+    pages.close('notes')
     pages.close('sidebar')
     abort.abort()
     try {

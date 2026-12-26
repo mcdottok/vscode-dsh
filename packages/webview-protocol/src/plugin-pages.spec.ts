@@ -74,3 +74,37 @@ it('only accepts explicit page messages and bounded local JSON requests', () => 
   ])
     expect(pageResponse.safeParse(response).success).toBe(false)
 })
+
+it('restricts mutations to bounded flat collection edits', () => {
+  const call = { method: 'collection.write', namespace: 'items' }
+  const fields = { title: 'row', text: 'sample' }
+  for (const change of [
+    { operation: 'create', fields },
+    { operation: 'update', id: 'row-1', fields },
+    { operation: 'delete', id: 'row-1' },
+    { operation: 'setPinned', id: 'row-1', pinned: false },
+  ]) {
+    expect(pageCallSchema.safeParse({ ...call, change }).success).toBe(true)
+  }
+  for (const change of [
+    { operation: 'taskExecute', id: '1' },
+    { operation: 'delete', id: '../x' },
+    { operation: 'update', fields },
+    { operation: 'create', fields: {} },
+    { operation: 'create', fields, token: 'x' },
+    ...[
+      { workspace: 'w' },
+      { schedule: {} },
+      { lane: { clear: true } },
+      { secret: 'x' },
+      { text: 'x'.repeat(65536) },
+      { text: '测'.repeat(22000) },
+      { text: 'file:///x' },
+      { color: 'url(x)' },
+      { text: [] },
+      { pinned: 1 },
+    ].map((fields) => ({ operation: 'create', fields })),
+  ]) {
+    expect(pageCallSchema.safeParse({ ...call, change }).success).toBe(false)
+  }
+})

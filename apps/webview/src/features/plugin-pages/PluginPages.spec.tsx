@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, fireEvent, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { it, expect, afterEach, vi } from 'vitest'
 import { PluginPageDrawer, usePageDirectory } from './PluginPages.js'
 import { runPage, type OpenPage } from './sandbox.js'
@@ -113,4 +113,28 @@ it('renders the page shell, isolates errors, retries and aborts old instances on
   expect(screen.getByRole('alert')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Close plugin page' }))
   expect(close).toHaveBeenCalledWith(undefined)
+})
+
+it('requests page-scoped editing and cancels a pending deletion on exit', async () => {
+  const store = fixture()
+  vi.mocked(runPage).mockResolvedValue(entry)
+  const { unmount } = render(
+    <PluginPageDrawer store={store} state={store} page={{ ...page, status: 'ready' }} />,
+  )
+  const [, , , signal, target] = vi.mocked(runPage).mock.calls[0]!
+  let decision: Promise<boolean> | undefined
+  act(() => {
+    decision = target?.confirmWrite?.({ operation: 'create', fields: { name: 'row' } }, signal)
+  })
+  expect(screen.getByRole('alert').textContent).toContain(entry.moduleName)
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Allow editing' }))
+  await expect(decision).resolves.toBe(true)
+  act(() => {
+    decision = target?.confirmWrite?.({ operation: 'delete', id: 'row-1' }, signal)
+  })
+  expect(screen.getByRole('alert').textContent).toContain('row-1')
+  expect(screen.getByRole('button', { name: 'Confirm deletion' })).toBeTruthy()
+  unmount()
+  await expect(decision).resolves.toBe(false)
 })

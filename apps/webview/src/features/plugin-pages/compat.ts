@@ -16,6 +16,7 @@ interface PageOptions {
   probe: boolean
   registered: (title: string, iconPath?: string) => void
   list?: (namespace: string) => Promise<unknown>
+  write?: (namespace: string, change: unknown) => Promise<unknown>
   unsupported?: () => void
   standalone?: () => void
 }
@@ -26,7 +27,7 @@ function record(value: unknown): value is Record<string, unknown> {
 
 /** Accept only an explicitly declared, direct, argument-free JSON list.
  * The client declaration never authorizes the operation. The server independently checks ownership. */
-function collectionName(value: unknown, moduleName: string): string {
+function collectionName(value: unknown, moduleName: string): { key: string; declared: Set<string> } {
   if (record(value) && value.package === moduleName && Array.isArray(value.descriptors)) {
     const names = new Set<string>()
     for (const row of value.descriptors as unknown[]) {
@@ -46,7 +47,28 @@ function collectionName(value: unknown, moduleName: string): string {
       )
         names.add(row.namespace)
     }
-    if (names.size === 1) return [...names][0]!
+    if (names.size === 1) {
+      const key = [...names][0]!
+      const declared = new Set<string>()
+      for (const row of value.descriptors as unknown[]) {
+        if (
+          record(row) &&
+          row.namespace === key &&
+          row.service === key &&
+          typeof row.method === 'string' &&
+          ['create', 'update', 'delete', 'setPinned'].includes(row.method) &&
+          record(row.invocation) &&
+          row.invocation.kind === 'direct' &&
+          row.mode === undefined &&
+          record(row.result) &&
+          row.result.mode === 'src-json' &&
+          Array.isArray(row.parameters) &&
+          row.parameters.length === (['create', 'delete'].includes(row.method) ? 1 : 2)
+        )
+          declared.add(row.method)
+      }
+      return { key, declared }
+    }
   }
   throw new Error('Unsupported collection')
 }
@@ -108,7 +130,7 @@ export function mountMain(
     let namespace: string | undefined
     const remote: Record<string, unknown> = Object.create(null) as Record<string, unknown>
     remote.$mount = (contribution: unknown) => {
-      const key = collectionName(contribution, moduleName)
+      const { key, declared } = collectionName(contribution, moduleName)
       if (namespace) throw new Error('Duplicate namespace')
       namespace = key
       const unsupported = (): Promise<unknown> => {
@@ -116,36 +138,119 @@ export function mountMain(
         return Promise.resolve({ ok: false, error: { message: 'Unsupported' } })
       }
       let pending: Promise<unknown> | undefined
+      let writing: { signature: string | undefined; result: Promise<unknown> } | undefined
+      let mounted = true
+      const writable = new Set<string>()
       const list = (): Promise<unknown> => {
-        if (options?.probe || !options?.list || disposed) return unsupported()
+        if (options?.probe || !options?.list || disposed || !mounted || writing) return unsupported()
+        if (!pending) writable.clear()
         return (pending ??= options
           .list(key)
-          .then((value) => ({ ok: true, value }))
+          .then((result) => {
+            if (record(result) && Array.isArray(result.items) && Array.isArray(result.operations)) {
+              for (const name of result.operations as unknown[])
+                if (typeof name === 'string' && declared.has(name)) writable.add(name)
+              return { ok: true, value: result.items }
+            }
+            return { ok: true, value: result }
+          })
+          .catch(unsupported)
           .finally(() => {
             pending = undefined
           }))
       }
-      // No event stream. All iterators share a single wait, settled on disposal.
-      const closed = new Promise<IteratorReturnResult<undefined>>((resolve) => {
-        effects.push(() => resolve({ done: true, value: undefined }))
-      })
-      const collection = {
-        list,
-        watch: () => ({
-          [Symbol.asyncIterator]: () => ({ next: () => closed }),
-        }),
+      // Only local successful mutations notify watchers. No network stream.
+      const waits = new Set<(changed: boolean) => void>()
+      function notify(changed: boolean): void {
+        for (const wake of waits) wake(changed)
       }
+      async function* watch(signal?: AbortSignal): AsyncGenerator<{ changedAt: number }> {
+        while (mounted && !disposed && !signal?.aborted && waits.size < 16) {
+          const changed = await new Promise<boolean>((resolve) => {
+            const cancel = (): void => wake(false)
+            const wake = (value: boolean): void => {
+              waits.delete(wake)
+              signal?.removeEventListener('abort', cancel)
+              resolve(value)
+            }
+            waits.add(wake)
+            signal?.addEventListener('abort', cancel, { once: true })
+          })
+          if (!changed || !mounted || disposed || signal?.aborted) return
+          yield { changedAt: Date.now() }
+        }
+      }
+      const mutate = async (operation: string, args: unknown[]): Promise<unknown> => {
+        // Some clients enable Save before the initial list (including permissions) arrives.
+        if (pending) await pending
+        if (
+          options?.probe ||
+          !options?.write ||
+          !mounted ||
+          disposed ||
+          pending ||
+          !writable.has(operation) ||
+          args.length !== (operation === 'create' || operation === 'delete' ? 1 : 2)
+        )
+          return unsupported()
+        const [id, second] = args
+        const fields = operation === 'create' ? id : second
+        const change =
+          operation === 'delete'
+            ? { operation, id }
+            : operation === 'setPinned'
+              ? { operation, id, pinned: second }
+              : {
+                  operation,
+                  ...(operation === 'update' ? { id } : {}),
+                  fields: record(fields)
+                    ? Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
+                    : fields,
+                }
+        // Autosave and Save can submit the same patch before either receives its reply.
+        // Share that in-flight result only. Never replay or coalesce creates or deletes.
+        let signature: string | undefined
+        if (operation === 'update') {
+          try {
+            signature = JSON.stringify(change)
+            if (signature.length > 65536) return unsupported()
+          } catch {
+            return unsupported()
+          }
+        }
+        if (writing) return signature && writing.signature === signature ? writing.result : unsupported()
+        const result = options
+          .write(key, change)
+          .then((reply) => {
+            if (!mounted || disposed || !record(reply) || !Object.hasOwn(reply, 'value')) return unsupported()
+            if (reply.value !== false) notify(true)
+            return { ok: true, value: reply.value }
+          })
+          .catch(unsupported)
+        writing = { signature, result }
+        try {
+          return await result
+        } finally {
+          writing = undefined
+        }
+      }
+      const collection = { list, watch }
       remote[key] = new Proxy(collection, {
-        get: (target, prop) =>
-          prop === 'list' || prop === 'watch'
-            ? target[prop]
-            : typeof prop === 'string' && prop !== 'then'
-              ? unsupported
-              : undefined,
+        get: (target, prop) => {
+          if (prop === 'list' || prop === 'watch') return target[prop]
+          if (typeof prop !== 'string' || prop === 'then') return undefined
+          if (['create', 'update', 'setPinned', 'delete'].includes(prop))
+            return (...args: unknown[]) => mutate(prop, args)
+          return unsupported
+        },
       })
-      return () => {
+      const unmount = (): void => {
+        mounted = false
+        notify(false)
         delete remote[key]
       }
+      effects.push(unmount)
+      return unmount
     }
     // Panel-only clients can also declare editor tabs. Never mount the tabs or
     // expose files, a session id or a resource opener in the standalone frame.

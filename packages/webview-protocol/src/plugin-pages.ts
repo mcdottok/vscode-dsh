@@ -4,6 +4,8 @@ import {
   isPagePath,
   isPageRead,
   isPageCollection,
+  isCollectionChange,
+  type CollectionChange,
   isPageJson,
 } from '@dsh-vscode/domain'
 import { requestBase } from './request-common.js'
@@ -15,6 +17,13 @@ export const pageCallSchema = z.discriminatedUnion('method', [
   z.strictObject({
     method: z.literal('collection.list'),
     namespace: z.string().max(64).refine(isPageCollection),
+  }),
+  z.strictObject({
+    method: z.literal('collection.write'),
+    namespace: z.string().max(64).refine(isPageCollection),
+    change: z
+      .custom<CollectionChange>(isCollectionChange)
+      .refine((change) => new TextEncoder().encode(JSON.stringify(change)).length <= 65536),
   }),
   z.strictObject({ method: z.literal('GET'), path: z.string().max(256).refine(isPageRead) }),
   z.strictObject({

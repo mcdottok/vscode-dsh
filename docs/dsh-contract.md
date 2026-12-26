@@ -284,10 +284,12 @@ PG-02 核对 [dsh-v0.3.0-rc.5](https://github.com/deepseek-ai/deepseek-harness/t
 
 **Desktop 专用连接** 由支持插件页面的 `dsh-vscode-connect` 提供相同的单模块引用和 v1 路由。旧版（含 0.1.18）仅转发 Remote API，插件目录可读但脚本请求返回 404。新版在专用通道的认证、启用开关和请求准入检查后，按当前 owner 的模块图和活动 Loader 身份验证单模块请求，通过 `webServer.readResource` 在同一实例读取。不会向原生 Web 端口发起第二次登录。连接插件在等待 `webServer` 等服务前订阅注册过程，避免同时依赖 `webServer` 的插件因清单顺序先行注册。请求时才按当前模块图核对版本和身份。接口只交给已观察到且重新验证过的路由，用受限的请求和响应流隔离 Cookie、原始连接及响应头。热加载连接插件前已有的注册无法追溯归属，需完整重启 DSH Desktop 或在 DSH 中重新启用目标插件。
 
-Desktop 专用通道还支持以下两类只读操作。受管 Web 配套服务未开放这两类操作。
+Desktop 专用通道还支持以下操作。受管 Web 配套服务未开放这些操作。
 
 - `/api/<发布者>/<资源>/<操作>` 仅允许无查询的 GET。最终匹配必须是该插件注册的两段命名空间前缀，且显式要求认证。连接插件按已验证前缀生成值为 1 的标记头。沙箱无法指定转发头，也无法借此调用 DSH 的通用 API。
-- `collection.list` 只读当前插件提供的一个集合。客户端必须声明同名 service 和 namespace 的无参直接列表。连接插件使用当前 Loader fiber 的 `provisions`、Typert 的 `prepareInvocation` 与 `invokePrepared` 核对服务归属、SRC 描述符和实际接收者，只接受有界 JSON 数组。服务撤下、替换、断线或缺少实验接口时拒绝。无任意 RPC、订阅或集合写入。重新打开页面获取新快照。
+- `collection.list` 只读当前插件提供的一个集合。客户端必须声明同名 service 和 namespace 的无参直接列表。连接插件使用当前 Loader fiber 的 `provisions`、Typert 的 `prepareInvocation` 与 `invokePrepared` 核对服务归属、SRC 描述符和实际接收者，只接受有界 JSON 数组。服务撤下、替换、断线或缺少实验接口时拒绝。旧连接仅返回列表，按只读处理。
+- 集合读写协商由 Host 在列表请求中发送 `X-Dsh-Collection-Mode: edit-v1`。连接插件以 `resolveDescriptor` 确认同一服务的直接 SRC JSON 方法，仅接受 `create(input)`、`update(id, patch)`、`setPinned(id, pinned)`、`delete(id)` 的明确签名。禁止上下文、查找参数、别名与流。归属凭据绑定活动服务、Loader 实例及修订，由 Host 按页面保管。沙箱只获知可用操作，且还需客户端声明匹配。
+- `collection.write` 在同一固定路由使用 POST。只接受有界的普通文本、颜色和布尔展示字段，修改与删除仅限本页读取或创建的普通记录标识。禁止工作区、任务、定时配置和任意 RPC。扩展外壳在首次编辑时请求当前页面授权，逐次确认删除。关闭或换页撤销权限。写入不自动重试，超时后应重新读取核对。成功后通知当前页面的列表监听器，外部修改仍需刷新或重开。
 
 官方与第三方模块都必须通过真实槽位登记。需要先调用连接 RPC 读取配置的页面，以及依赖 `remoteAccess.whenAccess`、专用 store、组件注入和数据流的评审页面，无法通过现有独立页面契约确认，暂不显示入口。不能假设授权或转发通用 RPC。
 

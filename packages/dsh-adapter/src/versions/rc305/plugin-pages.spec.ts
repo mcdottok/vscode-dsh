@@ -170,6 +170,56 @@ describe('optional page graph', () => {
     expect(new Headers(options?.headers).get('X-Dsh-Collection')).toBe('items')
     expect(new Headers(options?.headers).has('X-Dsh-Path')).toBe(false)
     await expect(repo.invoke(page!.ref, { method: 'collection.list', namespace: 'x/list' })).rejects.toThrow()
+    const life = new AbortController()
+    const list = { method: 'collection.list', namespace: 'items' } as const
+    const write = {
+      method: 'collection.write',
+      namespace: 'items',
+      change: { operation: 'create', fields: { name: 'test' } },
+    } as const
+    const run = (request: typeof write | typeof list): Promise<string> =>
+      repo.invoke(page!.ref, request, undefined, life.signal)
+    await expect(run(write)).rejects.toThrow()
+    const grant = crypto.randomUUID()
+    fetcher.mockResolvedValueOnce(reply(JSON.stringify({ items: [], operations: ['create'], grant })))
+    expect(await run(list)).toBe('{"items":[],"operations":["create"]}')
+    await expect(repo.invoke(page!.ref, write, undefined, new AbortController().signal)).rejects.toThrow()
+    fetcher.mockResolvedValueOnce(reply('{"value":{"id":"one"}}'))
+    expect(await run(write)).toBe('{"value":{"id":"one"}}')
+    const posted = fetcher.mock.calls.at(-1)?.[1]
+    expect(posted?.method).toBe('POST')
+    expect(posted?.body).toBe(JSON.stringify(write.change))
+    expect(new Headers(posted?.headers).get('x-dsh-grant')).toBe(grant)
+    fetcher.mockResolvedValueOnce(reply('{"value":{"id":"one","name":"private-value"}}'))
+    await expect(run(write)).rejects.toThrow()
+    fetcher.mockResolvedValueOnce(reply('[]'))
+    expect(await run(list)).toBe('[]')
+    await expect(run(write)).rejects.toThrow()
+    fetcher.mockResolvedValueOnce(
+      reply(
+        JSON.stringify({
+          items: [{ id: 'a', lane: {} }, { id: 'b', workspace: '' }, { id: 'c' }],
+          operations: ['delete'],
+          grant,
+        }),
+      ),
+    )
+    await run(list)
+    const remove = (id: string): Promise<string> =>
+      repo.invoke(
+        page!.ref,
+        { method: 'collection.write', namespace: 'items', change: { operation: 'delete', id } },
+        undefined,
+        life.signal,
+      )
+    for (const id of ['a', 'b', 'absent']) await expect(remove(id)).rejects.toThrow()
+    fetcher.mockResolvedValueOnce(reply('{"value":true}'))
+    expect(await remove('c')).toBe('{"value":true}')
+    await expect(remove('c')).rejects.toThrow()
+    fetcher.mockResolvedValueOnce(reply(JSON.stringify({ items: [], operations: ['execute'], grant })))
+    await expect(run(list)).rejects.toThrow()
+    life.abort()
+    await expect(run(list)).rejects.toThrow()
     const controller = new AbortController()
     fetcher.mockImplementationOnce(
       (_url, options) =>

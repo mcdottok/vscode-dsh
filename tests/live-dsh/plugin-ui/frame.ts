@@ -4,14 +4,71 @@ import { mountMain } from '../../../apps/webview/src/features/plugin-pages/compa
 const directFetch = window.fetch.bind(window)
 const failed = (): void => parent.postMessage('failed', '*')
 async function waitFor(check: () => boolean): Promise<void> {
-  for (let attempt = 0; attempt < 100; attempt++) {
+  for (let attempt = 0; attempt < 220; attempt++) {
     if (check()) return
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
   throw new Error('No rendered result')
 }
 
-async function run(): Promise<void> {
+async function exerciseCollection(): Promise<void> {
+  const buttons = (): HTMLButtonElement[] => [...document.querySelectorAll('button')]
+  const label = (el: HTMLButtonElement): string =>
+    [el.textContent, el.title, el.getAttribute('aria-label')].join(' ')
+  const write = await new Promise<boolean>((resolve) => {
+    window.addEventListener('message', ({ source, data }: MessageEvent<unknown>) => {
+      if (source === parent && (data === 'create-fixture' || data === 'reopen-fixture'))
+        resolve(data === 'create-fixture')
+    })
+    parent.postMessage('collection-ready', '*')
+  })
+  if (write) {
+    await waitFor(() => buttons().some((el) => /新建便签/u.test(label(el))))
+    const create = buttons().find((el) => /新建便签/u.test(label(el)))
+    if (!create) throw new Error('Missing create')
+    create.click()
+  } else {
+    await waitFor(
+      () =>
+        document.body.innerText.includes('Sandbox memo') && document.body.innerText.includes('Sample text'),
+    )
+    const card = [...document.querySelectorAll<HTMLElement>('#root *')].findLast(
+      (el) => el.textContent === 'Sandbox memo',
+    )
+    if (!card) throw new Error('Missing saved card')
+    card.click()
+  }
+
+  await waitFor(() => !!document.querySelector('[contenteditable=true]'))
+  const title = document.querySelector<HTMLInputElement>(
+    'input[placeholder*="标题"],input[placeholder*="Title"]',
+  )
+  if (!title) throw new Error('Missing title')
+  if (write) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(title, 'Sandbox memo')
+    title.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  const editor = document.querySelector<HTMLElement>('[contenteditable=true]')
+  if (!editor) throw new Error('Missing note body')
+  editor.focus()
+  if (!write) document.execCommand('selectAll', false)
+  const body = write ? 'Sample text' : 'Updated text'
+  document.execCommand('insertText', false, body)
+  await waitFor(() => editor.textContent === body)
+  const save = buttons().find((el) => /保存|Save/u.test(label(el)))
+  if (!save) throw new Error('Missing save')
+  save.click()
+
+  await waitFor(
+    () =>
+      document.body.innerText.includes('Sandbox memo') &&
+      document.body.innerText.includes(body) &&
+      !save.getClientRects().length,
+  )
+  parent.postMessage('done', '*')
+}
+
+async function run(moduleName: string): Promise<void> {
   if (Reflect.has(window, 'acquireVsCodeApi') || Reflect.has(window, 'require') || self.origin !== 'null')
     throw new Error('Unexpected authority')
   let denied = false
@@ -42,6 +99,7 @@ async function run(): Promise<void> {
   }
 
   parent.postMessage('isolated', '*')
+  if (moduleName === '@zzerx/dsh-plugin-notes') return exerciseCollection()
   await waitFor(() => !!document.querySelector('.kf-field-name input'))
   const write = ![...document.querySelectorAll('.kf-card b')].some((el) => el.textContent === 'UI probe')
   const card = document.querySelector('.kf-card')
@@ -64,9 +122,9 @@ async function run(): Promise<void> {
 }
 window.addEventListener(
   'message',
-  ({ source, data }: MessageEvent<{ probe: boolean }>) => {
+  ({ source, data }: MessageEvent<{ probe: boolean; moduleName: string }>) => {
     if (source !== parent || data.probe) return
-    void run().catch(failed)
+    void run(data.moduleName).catch(failed)
   },
   { once: true },
 )

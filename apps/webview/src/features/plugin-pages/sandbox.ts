@@ -1,3 +1,4 @@
+import type { CollectionChange } from '@dsh-vscode/domain'
 import {
   pageCallSchema,
   type PageEntry,
@@ -23,6 +24,7 @@ interface RenderTarget {
   view: string
   dismiss: () => void
   status: (status: PageStatus) => void
+  confirmWrite?: (change: CollectionChange, signal: AbortSignal) => Promise<boolean>
   notice?: (notice: PageNotice | undefined) => void
 }
 
@@ -105,6 +107,10 @@ export function runPage(
     let hostSeq = 0
     let receivedData = false
     let readonly = false
+    let collection: string | undefined
+    let editsApproved = false
+    let changing = false
+    const operations = new Set<string>()
     let privateFields = false
     let restricted = false
     const limited = (): void => {
@@ -197,25 +203,77 @@ export function runPage(
         return fail()
       const id = ++seq
       const parsed = pageCallSchema.safeParse(data.call)
-      if (!parsed.success || (readonly && parsed.data.method === 'POST')) return denied(id)
-      if (!readonly && (parsed.data.method === 'collection.list' || parsed.data.path.startsWith('/api/'))) {
+      if (!parsed.success || changing) return denied(id)
+      const call = parsed.data
+      if (call.method === 'POST' && (readonly || collection)) return denied(id)
+      if (call.method === 'collection.list') {
+        if (collection && collection !== call.namespace) return denied(id)
+        collection = call.namespace
+      }
+      if (call.method === 'GET' && call.path.startsWith('/api/')) {
         readonly = true
         target.notice?.('readonly')
       }
+      if (call.method === 'collection.write') {
+        if (
+          !finished ||
+          readonly ||
+          pending ||
+          collection !== call.namespace ||
+          !operations.has(call.change.operation)
+        )
+          return denied(id)
+        changing = true
+      }
       pending++
-      void send(
-        {
-          type: 'plugin.page.call',
-          requestId: requestId(),
-          payload: { view: target.view, seq: ++hostSeq, call: parsed.data },
-        },
-        controller.signal,
-      )
+      const dispatch = async (): Promise<PageResponse | undefined> => {
+        if (call.method === 'collection.write' && (!editsApproved || call.change.operation === 'delete')) {
+          const accepted = await target.confirmWrite?.(call.change, controller.signal)
+          if (!accepted || controller.signal.aborted) return undefined
+          if (call.change.operation !== 'delete') editsApproved = true
+        }
+        return send(
+          {
+            type: 'plugin.page.call',
+            requestId: requestId(),
+            payload: { view: target.view, seq: ++hostSeq, call },
+          },
+          controller.signal,
+        )
+      }
+      void dispatch()
         .catch(() => undefined)
         .then((response) => {
           pending--
+          if (call.method === 'collection.write') changing = false
           if (controller.signal.aborted) return
           if (response?.kind !== 'data') return denied(id)
+          if (call.method === 'collection.list') {
+            const result: unknown = JSON.parse(response.json)
+            operations.clear()
+            if (
+              result &&
+              typeof result === 'object' &&
+              'operations' in result &&
+              Array.isArray(result.operations)
+            ) {
+              for (const name of result.operations as unknown[])
+                if (typeof name === 'string') operations.add(name)
+            }
+            if (!operations.size && !readonly) {
+              readonly = true
+              target.notice?.('readonly')
+            }
+          }
+          // Optional service probes may fail while the initial collection is loading.
+          if (
+            (call.method === 'collection.write' || (call.method === 'collection.list' && !receivedData)) &&
+            !readonly &&
+            !privateFields
+          ) {
+            restricted = false
+            target.notice?.(undefined)
+          }
           receivedData = true
           port.postMessage({ seq: id, json: response.json })
         })
