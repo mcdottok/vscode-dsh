@@ -1,3 +1,6 @@
+/** Total UTF-8 budget for one verified module, independent of JSON API limits. */
+export const pluginPageSourceBytes = 3 * 1024 * 1024
+
 /** A revocable reference into one backend's active, unambiguous Web module graph. */
 export interface PluginPageCandidate {
   readonly ref: string
@@ -9,6 +12,7 @@ export interface PluginPageCandidate {
 export type PluginPageJson =
   null | boolean | number | string | readonly PluginPageJson[] | { readonly [key: string]: PluginPageJson }
 export type PluginPageCall =
+  | { readonly method: 'collection.list'; readonly namespace: string }
   | { readonly method: 'GET'; readonly path: string }
   | { readonly method: 'POST'; readonly path: string; readonly body: string }
 
@@ -24,6 +28,19 @@ export function isPagePath(path: string): boolean {
     path.length <= 256 &&
     /^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)*$/u.test(path) &&
     !/^\/(?:api|plugins|auth|__vscode_dsh)(?:\/|$)/iu.test(path)
+  )
+}
+
+export function isPageCollection(name: string): boolean {
+  return /^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/u.test(name) && !/^(?:constructor|prototype|then)$/iu.test(name)
+}
+
+/** Only GET on a namespaced plugin prefix. The broker must also prove the registered prefix owner. */
+export function isPageRead(path: string): boolean {
+  return (
+    isPagePath(path) ||
+    (path.length <= 256 &&
+      /^\/api\/[a-z0-9_-]+\/[a-z0-9_-]+\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/u.test(path))
   )
 }
 

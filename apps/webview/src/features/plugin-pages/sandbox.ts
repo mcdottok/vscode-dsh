@@ -5,9 +5,11 @@ import {
   type PageResponse,
 } from '@dsh-vscode/webview-protocol'
 import { requestId } from '../../app/store/ids.js'
+import { frameTheme } from './frame-theme.js'
 
 declare const __DSH_PLUGIN_BOOTSTRAP__: string
 export type PageSender = (request: PageRequest, signal?: AbortSignal) => Promise<PageResponse>
+export type PageNotice = 'standalone' | 'private' | 'readonly' | 'limited'
 export type PageStatus = 'loading' | 'ready' | 'failed' | 'denied' | 'unsupported'
 export type SidebarPage = PageEntry & { iconPath?: string }
 export interface OpenPage {
@@ -21,6 +23,7 @@ interface RenderTarget {
   view: string
   dismiss: () => void
   status: (status: PageStatus) => void
+  notice?: (notice: PageNotice | undefined) => void
 }
 
 async function hash(source: string): Promise<string> {
@@ -50,7 +53,8 @@ export async function frameDocument(
   ].join('; ')
   const dark =
     document.documentElement.dataset.dshTheme === 'dark' ||
-    (document.documentElement.dataset.dshTheme !== 'light' && document.body.classList.contains('vscode-dark'))
+    (document.documentElement.dataset.dshTheme !== 'light' &&
+      document.body.matches('.vscode-dark, .vscode-high-contrast'))
   const theme = dark ? 'dark' : 'light'
   return (
     '<!doctype html><html lang="' +
@@ -61,9 +65,13 @@ export async function frameDocument(
     policy +
     '"><style nonce="' +
     nonce +
-    '">html,body,#root{height:100%;margin:0}body{font:13px system-ui;color-scheme:' +
+    '">:root{color-scheme:' +
     theme +
-    ';color:CanvasText;background:Canvas}</style></head><body><div id="root"></div><script nonce="' +
+    '}' +
+    frameTheme() +
+    'html,body,#root{height:100%;margin:0}body{font:13px system-ui;color:CanvasText;background:Canvas}</style></head><body' +
+    (dark ? ' data-ds-dark-theme' : '') +
+    '><div id="root"></div><script nonce="' +
     nonce +
     '">' +
     bootstrap +
@@ -94,6 +102,21 @@ export function runPage(
     let finished = false
     let pending = 0
     let seq = 0
+    let hostSeq = 0
+    let receivedData = false
+    let readonly = false
+    let privateFields = false
+    let restricted = false
+    const limited = (): void => {
+      restricted = true
+      if (!readonly && !privateFields) target?.notice?.('limited')
+    }
+    const denied = (id: number): void => {
+      if (controller.signal.aborted) return
+      if (!receivedData && pending === 0) return fail('denied')
+      port.postMessage({ seq: id })
+      limited()
+    }
     const stop = (): void => {
       if (controller.signal.aborted) return
       controller.abort()
@@ -153,6 +176,17 @@ export function runPage(
       }
       if (data.kind === 'dismiss') return target.dismiss()
       if (data.kind === 'unsupported') return fail('unsupported')
+      if (data.kind === 'standalone') {
+        readonly = true
+        target.notice?.('standalone')
+        return
+      }
+      if (data.kind === 'limited') return limited()
+      if (data.kind === 'private' || data.kind === 'private-closed') {
+        privateFields = data.kind === 'private'
+        if (!readonly) target.notice?.(privateFields ? 'private' : restricted ? 'limited' : undefined)
+        return
+      }
       if (
         data.kind !== 'call' ||
         !('seq' in data) ||
@@ -161,27 +195,31 @@ export function runPage(
         pending >= 4
       )
         return fail()
-      const parsed = pageCallSchema.safeParse(data.call)
-      if (!parsed.success) return fail('denied')
-      pending++
       const id = ++seq
+      const parsed = pageCallSchema.safeParse(data.call)
+      if (!parsed.success || (readonly && parsed.data.method === 'POST')) return denied(id)
+      if (!readonly && (parsed.data.method === 'collection.list' || parsed.data.path.startsWith('/api/'))) {
+        readonly = true
+        target.notice?.('readonly')
+      }
+      pending++
       void send(
         {
           type: 'plugin.page.call',
           requestId: requestId(),
-          payload: { view: target.view, seq: id, call: parsed.data },
+          payload: { view: target.view, seq: ++hostSeq, call: parsed.data },
         },
         controller.signal,
       )
+        .catch(() => undefined)
         .then((response) => {
+          pending--
           if (controller.signal.aborted) return
-          if (response.kind !== 'data') return fail('denied')
+          if (response?.kind !== 'data') return denied(id)
+          receivedData = true
           port.postMessage({ seq: id, json: response.json })
         })
-        .catch(() => fail('denied'))
-        .finally(() => {
-          pending--
-        })
+        .catch(() => fail())
     }
     const start = async (): Promise<void> => {
       const result = await send(
@@ -192,18 +230,17 @@ export function runPage(
         },
         controller.signal,
       )
-      if (result.kind !== 'source') return fail()
+      if (result.kind !== 'source' && result.kind !== 'source.parts') return fail()
+      const source = result.kind === 'source' ? result.source : result.parts.join('')
       const nonce = document.querySelector<HTMLScriptElement>('script[nonce]')?.nonce ?? ''
-      const html = await frameDocument(__DSH_PLUGIN_BOOTSTRAP__, result.source, nonce, locale)
+      const html = await frameDocument(__DSH_PLUGIN_BOOTSTRAP__, source, nonce, locale)
       if (controller.signal.aborted) return
       frame.onload = () => {
         if (controller.signal.aborted) return
         frame.onload = () => fail()
-        frame.contentWindow?.postMessage(
-          { source: result.source, moduleName: entry.moduleName, probe: !target },
-          '*',
-          [channel.port2],
-        )
+        frame.contentWindow?.postMessage({ source, moduleName: entry.moduleName, probe: !target }, '*', [
+          channel.port2,
+        ])
       }
       frame.srcdoc = html
       ;(target?.container ?? document.body).append(frame)

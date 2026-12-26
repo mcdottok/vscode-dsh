@@ -3,7 +3,10 @@ import {
   isLoopbackEndpoint,
   isPageJson,
   isPagePath,
+  isPageRead,
+  isPageCollection,
   pluginLocalizedText,
+  pluginPageSourceBytes,
   type PluginPageCall,
   type PluginPageCandidate,
   type PluginPageRepository,
@@ -51,7 +54,10 @@ export function pageModules(graph: unknown): ClientModule[] {
       !/^(?:@[a-z0-9_-]+\/)?[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/u.test(id) ||
       (row.immediately !== undefined && typeof row.immediately !== 'boolean') ||
       !Array.isArray(row.inject) ||
-      !row.inject.includes('@deepseek-ai/dsh-client-ui-layout') ||
+      !row.inject.every((dep: unknown) => typeof dep === 'string') ||
+      !row.inject.some((dep: string) =>
+        /^@deepseek-ai\/dsh-client-ui-(?:layout|slots|plugin-manager)$/u.test(dep),
+      ) ||
       typeof row.rev !== 'string' ||
       !/^[a-f0-9]{12}$/u.test(row.rev)
     )
@@ -178,14 +184,19 @@ export class Rc305PluginPages implements PluginPageRepository {
     const entries = rows
       .flatMap((client) => {
         const { moduleName, immediate } = client
-        const bundle = installed?.find(
-          (item) =>
-            item.installed && item.enabled && item.rows.some((plugin) => plugin.moduleName === moduleName),
-        )
-        if (!immediate && !bundle) return []
         const matches = inventory.entries.filter((entry) => entry.moduleName === moduleName)
         const row = matches[0]
         if (matches.length !== 1 || !row?.enabled || row.fiberPhase !== 'active') return []
+        // installed describes a profile dependency. Shipped official bundles can
+        // be selected directly from the installation without one.
+        const bundle = installed?.find(
+          (item) =>
+            item.enabled &&
+            item.availability !== 'missing' &&
+            (item.installed || (item.official && item.availability === 'installation')) &&
+            item.rows.some((plugin) => plugin.moduleName === moduleName && plugin.entryId === row.entryId),
+        )
+        if (!immediate && !bundle) return []
         if (gen.issued.get(client.ref) !== row.entryId) client.ref = randomUUID()
         const ref = client.ref
         issued.set(ref, row.entryId)
@@ -243,18 +254,23 @@ export class Rc305PluginPages implements PluginPageRepository {
     const response = await this.connection.fetch(new URL(row.path, this.connection.endpoint.baseUrl), {
       signal: combined,
       redirect: 'error',
-      headers: { Cookie: cookie },
+      headers: { Cookie: cookie, 'X-Dsh-Page-Source': 'parts-v1' },
     })
-    const source = await readPageResource(response, 'text/javascript', 1024 * 1024)
+    const source = await readPageResource(response, 'text/javascript', pluginPageSourceBytes)
     combined.throwIfAborted()
     if (!source || hasPrivateValue(source, cookie, this.connection.endpoint.baseUrl)) throw unavailable()
     return source
   }
   public async invoke(ref: string, call: PluginPageCall, signal?: AbortSignal): Promise<string> {
     if (
-      !isPagePath(call.path) ||
-      (call.method !== 'GET' &&
-        (call.method !== 'POST' || !isPageJson(call.body, 65536) || Buffer.byteLength(call.body) > 65536))
+      call.method === 'collection.list'
+        ? !isPageCollection(call.namespace)
+        : call.method === 'GET'
+          ? !isPageRead(call.path)
+          : call.method !== 'POST' ||
+            !isPagePath(call.path) ||
+            !isPageJson(call.body, 65536) ||
+            Buffer.byteLength(call.body) > 65536
     )
       throw unavailable()
     const { row, combined, cookie } = await this.active(ref, signal)
@@ -263,9 +279,22 @@ export class Rc305PluginPages implements PluginPageRepository {
       Cookie: cookie,
       'X-Dsh-Module': row.moduleName,
       'X-Dsh-Revision': row.revision,
-      'X-Dsh-Path': call.path,
+      ...(call.method === 'collection.list'
+        ? { 'X-Dsh-Collection': call.namespace }
+        : { 'X-Dsh-Path': call.path }),
     }
     const options = { redirect: 'error', signal: combined } as const
+    if (call.method === 'collection.list') {
+      const response = await this.connection.fetch(url, { ...options, headers })
+      const json = await readPageResource(response, 'application/json', 262144)
+      combined.throwIfAborted()
+      if (!isPageJson(json, 262144)) throw unavailable()
+      const items: unknown = JSON.parse(json)
+      const canonical = JSON.stringify(items)
+      if (!Array.isArray(items) || hasPrivateValue(canonical, cookie, this.connection.endpoint.baseUrl))
+        throw unavailable()
+      return canonical
+    }
     // The private receipt binds this call to a particular registration. Never fetch the requested path.
     const grant = await this.connection.fetch(url, { ...options, headers })
     const receipt = await readPageResource(grant, 'text/plain', 36)

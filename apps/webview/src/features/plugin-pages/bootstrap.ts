@@ -45,48 +45,69 @@ window.addEventListener(
       (event) => {
         if (event.target instanceof Element && event.target.closest('a[href],input[type=file]')) {
           event.preventDefault()
-          port.postMessage({ kind: 'unsupported' })
+          port.postMessage({ kind: 'limited' })
         }
       },
       true,
     )
-    const pending = new Map<number, (json: string) => void>()
+    const pending = new Map<number, (json?: string) => void>()
     let seq = 0
-    port.onmessage = ({ data: reply }: MessageEvent<{ seq: number; json: string }>) => {
+    port.onmessage = ({ data: reply }: MessageEvent<{ seq: number; json?: string }>) => {
       pending.get(reply.seq)?.(reply.json)
       pending.delete(reply.seq)
     }
-    window.fetch = (input, init = {}) =>
-      new Promise((resolve) => {
-        const headers = new Headers(init.headers)
-        if (
-          data.probe ||
-          typeof input !== 'string' ||
-          pending.size >= 4 ||
-          [...headers].some(([key, value]) => key !== 'content-type' || value !== 'application/json') ||
-          init.credentials !== undefined ||
-          init.redirect !== undefined
-        ) {
-          port.postMessage({ kind: 'unsupported' })
-          throw new Error('Unsupported request')
+    const limited = (): void => {
+      if (!data.probe) port.postMessage({ kind: 'limited' })
+    }
+    const request = (call: unknown): Promise<Response> =>
+      new Promise((resolve, reject) => {
+        if (data.probe || pending.size >= 4) {
+          reject(new Error('Unavailable'))
+          return
         }
-        const base = new URL(document.baseURI).pathname.replace(/\/+$/u, '')
-        const path = base && input.startsWith(base + '/') ? input.slice(base.length) : input
         const id = ++seq
         const timer = window.setTimeout(fail, 12000)
         pending.set(id, (json) => {
           window.clearTimeout(timer)
-          resolve(new Response(json, { headers: { 'content-type': 'application/json' } }))
+          resolve(
+            new Response(json ?? null, {
+              status: json === undefined ? 403 : 200,
+              headers: { 'content-type': 'application/json' },
+            }),
+          )
         })
-        port.postMessage({
-          kind: 'call',
-          seq: id,
-          call: {
+        port.postMessage({ kind: 'call', seq: id, call })
+      })
+    window.fetch = (input, init = {}) =>
+      new Promise((resolve) => {
+        const headers = new Headers(init.headers)
+        const base = new URL(document.baseURI).pathname.replace(/\/+$/u, '')
+        const path =
+          typeof input === 'string' && base && input.startsWith(base + '/') ? input.slice(base.length) : input
+        const marker = typeof path === 'string' && /^\/api\/[a-z0-9_-]+\/([a-z0-9_-]+)\//u.exec(path)?.[1]
+        if (
+          data.probe ||
+          typeof input !== 'string' ||
+          pending.size >= 4 ||
+          [...headers].some(
+            ([key, value]) =>
+              !(key === 'content-type' && value === 'application/json') &&
+              !(marker && key === 'x-dsh-' + marker && value === '1' && (init.method ?? 'GET') === 'GET'),
+          ) ||
+          init.credentials !== undefined ||
+          init.redirect !== undefined
+        ) {
+          limited()
+          resolve(new Response(null, { status: 403 }))
+          return
+        }
+        resolve(
+          request({
             path,
             method: init.method ?? 'GET',
             ...(init.body === undefined ? {} : { body: init.body }),
-          },
-        })
+          }),
+        )
       })
     const create = document.createElement.bind(document)
     document.createElement = new Proxy(create, {
@@ -98,12 +119,25 @@ window.addEventListener(
     })
     try {
       const root = document.getElementById('root')!
+      let ready = false
+      let privateFields = false
       const observer = new MutationObserver(() => {
         if (!root.childElementCount) return
-        observer.disconnect()
-        port.postMessage({ kind: 'ready' })
+        if (!ready) {
+          ready = true
+          port.postMessage({ kind: 'ready' })
+        }
+        const passwords = root.querySelectorAll<HTMLInputElement>('input[type="password"]')
+        for (const field of passwords) {
+          if (!field.disabled) field.disabled = true
+        }
+        if (privateFields !== passwords.length > 0) {
+          privateFields = passwords.length > 0
+          port.postMessage({ kind: privateFields ? 'private' : 'private-closed' })
+        }
       })
-      if (!data.probe) observer.observe(root, { childList: true, subtree: true })
+      if (!data.probe)
+        observer.observe(root, { childList: true, subtree: true, attributeFilter: ['type', 'disabled'] })
       const dispose = mountMain(
         data.moduleName,
         (load) => {
@@ -117,8 +151,18 @@ window.addEventListener(
         fail,
         {
           probe: data.probe,
+          unsupported: limited,
+          standalone: () => port.postMessage({ kind: 'standalone' }),
+          list: async (namespace) => {
+            const response = await request({ method: 'collection.list', namespace })
+            if (!response.ok) throw new Error('Unavailable')
+            return response.json() as Promise<unknown>
+          },
           registered: (title, iconPath) => {
-            if (data.probe) port.postMessage({ kind: 'registered', title, iconPath })
+            if (data.probe) {
+              port.postMessage({ kind: 'registered', title, iconPath })
+              queueMicrotask(() => cleanup())
+            }
           },
         },
       )
@@ -128,8 +172,7 @@ window.addEventListener(
         dispose()
         port.close()
       }
-      if (data.probe) cleanup()
-      else window.addEventListener('pagehide', cleanup, { once: true })
+      window.addEventListener('pagehide', cleanup, { once: true })
     } catch {
       fail()
     }

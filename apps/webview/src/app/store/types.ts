@@ -237,7 +237,8 @@ export interface AppState extends SessionModelDirectoryState {
   readonly newSessionPermissionPresets?: readonly string[]
   readonly commands: readonly DynamicCommand[]
   readonly pageDirectory?:
-    { generation: string; entries: readonly PageEntry[]; complete?: boolean } | undefined
+    | { generation: string; entries: readonly PageEntry[]; status?: 'probing' | 'unavailable' | 'complete' }
+    | undefined
   readonly pluginPage?: OpenPage | undefined
   readonly pluginInventoryRevision: number
   readonly pluginInstallProgress: PluginInstallProgressView | undefined
@@ -587,7 +588,11 @@ export interface AppActions {
   /** Open a preset directory natively, or reveal its path. */
   openPresetDocument(presetId: string): Promise<AgentPresetLocation | undefined>
   readonly sendPage: PageSender
-  setPageDirectory(generation: string, entries: readonly PageEntry[], complete?: boolean): void
+  setPageDirectory(
+    generation: string,
+    entries: readonly PageEntry[],
+    status?: 'probing' | 'unavailable' | 'complete',
+  ): void
   openPluginPage(entry: PageEntry): void
   updatePluginPage(view: string, status: PageStatus): void
   /** Read the host's read-only plugin inventory; no mutation path exists. */

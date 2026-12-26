@@ -6,7 +6,7 @@ import { SidebarHandoff } from './sidebar-handoff.js'
 import { hasPendingWorkspaceHandoff, workspaceBrowser, workspaceMenuAction } from './workspace-browser.js'
 import { AppError } from '@dsh-vscode/domain'
 import { PluginPages } from '@dsh-vscode/application'
-import { pageResponse } from '@dsh-vscode/webview-protocol'
+import { pageResponse, pageSourceResponse } from '@dsh-vscode/webview-protocol'
 import type { WebviewRequest } from '@dsh-vscode/webview-protocol'
 import * as vscode from 'vscode'
 import { openSkillDocument, publicSkills } from '../backend/skill-documents.js'
@@ -971,10 +971,9 @@ export function createRequestGateway(deps: RequestGatewayDependencies): RequestG
               entries: await pluginPages.list(request.payload.locale, signal),
             })
           case 'plugin.page.source':
-            return pageResponse.parse({
-              kind: 'source',
-              source: await pluginPages.source(surfaceId, request.payload.ref, request.payload.view, signal),
-            })
+            return pageSourceResponse(
+              await pluginPages.source(surfaceId, request.payload.ref, request.payload.view, signal),
+            )
           case 'plugin.page.call':
             return pageResponse.parse({
               kind: 'data',

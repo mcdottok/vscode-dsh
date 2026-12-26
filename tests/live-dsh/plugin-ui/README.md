@@ -11,6 +11,8 @@ $env:DSH_LIVE_SMOKE = '1'
 $env:DSH_LIVE_RUNTIME = '<官方 CLI 安装目录>\lib\bin.js'
 $env:DSH_LIVE_RUNTIME_VERSION = node $env:DSH_LIVE_RUNTIME --version
 $env:DSH_UI_SAMPLE = '<样本包目录>'
+# 可选。设置后测试 Desktop 连接插件专用通道，省略时测试受管 Web 连接。
+$env:DSH_UI_CONNECT = '<已准备依赖的 dsh-vscode-connect 源码目录>'
 $env:DSH_VSCODE_E2E_EXECUTABLE = '<VS Code 安装目录>\Code.exe'
 pnpm exec vitest run tests/live-dsh/plugin-ui tests/live-dsh/harness.spec.ts
 ```
@@ -21,6 +23,12 @@ pnpm exec vitest run tests/live-dsh/plugin-ui tests/live-dsh/harness.spec.ts
 
 ## 边界
 
-测试 Webview 保留 `frame-src 'none'`，使用仅允许脚本的 sandboxed `srcdoc`、一次性 MessageChannel、外层 nonce 和内层脚本内容哈希。原始组件在子文档内执行。样本 CSS 的动态 style 标签通过测试专用 nonce 加载。连接、Cookie 和模块图配置留在测试 Host。在产品路由检查之外，测试夹具另将实际操作限制为读取状态、读取插件信息和保存一次测试计划。
+测试 Webview 保留 `frame-src 'none'`，使用仅允许脚本的 sandboxed `srcdoc`、一次性 MessageChannel、外层 nonce 和内层脚本内容哈希。原始组件在子文档内执行。样本 CSS 的动态 style 标签通过测试专用 nonce 加载。连接、Cookie 和模块图配置留在测试 Host。在产品路由检查之外，交互测试夹具另将实际操作限制为读取状态、读取插件信息和保存一次测试计划。
 
-测试窗口使用独立的 WebviewPanel。它不覆盖生产侧栏、Desktop 专用通道、远程连接、全部浏览器网络出口或死循环隔离。现场验收时应使用已加载配套插件的本地 Web 实例。在真实扩展侧栏复核入口、窄宽、焦点和返回。打开插件后确认聊天会话保持，保存测试记录并回到 DSH 查看。再检查停用、更新和断线后旧页面不可操作，重新连接后只显示新目录。
+启用 Connect 测试时，临时插件使用连接插件源码入口和专用通道。首次启动将样本排在连接插件前面，重开时交换顺序。探测测试并发读取状态和插件信息，另检查同步状态保留配置标志和本地统计，移除路径和凭据引用。通过原生连接接口取得临时登录地址，登录独立端口后，经应用层用例读取目录、脚本并调用接口，按页面响应协议校验数据，再从原生 Web 实例回读核对。测试提供启用设置，隔离系统配对和自动发现。该配置要求信任配套源码和依赖。
+
+另可在隔离的 Web profile 安装声明槽位或插件管理界面依赖的样本，使用更新后的连接插件和扩展验证。打开 GitHub 趋势应能看到概览，稍候再次读取状态后页面仍可用。先在 DSH 创建一条无敏感内容的普通便签，打开智能便签应能看到标题与正文。两者为只读模式。切换到健身打卡的同步页，确认页面保持打开、不显示本机路径和已保存的账号，密码框不可用。勿在插件页面输入凭据。
+
+可再用已启用的 DrawAI、记忆系统和官方代码评审检查大模块与发现边界。确认安装包内置的官方 bundle 在未声明 profile 依赖时仍可进入候选目录。DrawAI 应能显示创作中心，不能打开工作区文件或创建会话。记忆系统依赖设置 RPC，代码评审依赖授权和数据流，当前均不会进入可点击列表。切换到明暗主题后分别重开智能便签并点击测试卡片，确认弹窗底色不透明，背后的文字不会透出。
+
+测试窗口使用独立的 WebviewPanel。它不覆盖生产侧栏、实际 Desktop 安装与启动顺序、远程连接、全部浏览器网络出口或死循环隔离。现场验收时应使用已加载配套插件的本地实例。在真实扩展侧栏复核入口、窄宽、焦点和返回。打开插件后确认聊天会话保持，保存测试记录并回到 DSH 查看。再检查停用、更新和断线后旧页面不可操作，重新连接后只显示新目录。

@@ -2,7 +2,8 @@ import { testCompanion } from './companion.js'
 import { spawn } from 'node:child_process'
 import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { createRequire } from 'node:module'
+import { dirname, join, resolve } from 'node:path'
 import { createImportMetaUrlPlugin } from '../../../apps/extension/esbuild-import-meta-url.mjs'
 import { build } from 'esbuild'
 import { it } from 'vitest'
@@ -26,7 +27,14 @@ it.skipIf(
         }),
       )
       const script = (name: string): string => resolve('tests/live-dsh/plugin-ui', name + '.ts')
+      // Match the production sandbox. Linked renderer peers can otherwise bundle
+      // a second copy of React from a different checkout and break hooks.
+      const webview = createRequire(resolve('apps/webview/package.json'))
       const inner = await build({
+        alias: {
+          react: dirname(webview.resolve('react/package.json')),
+          'react-dom': dirname(webview.resolve('react-dom/package.json')),
+        },
         entryPoints: [script('frame')],
         platform: 'browser',
         bundle: true,

@@ -1172,8 +1172,8 @@ export function createAppStore(client = new ProtocolClient(getVsCodeApi())): App
     checkDshUpdates,
     installDshVersion,
     sendPage: async (request, signal) => pageResponse.parse(await client.request<unknown>(request, signal)),
-    setPageDirectory: (generation, entries, complete = true) =>
-      setState((current) => ({ ...current, pageDirectory: { generation, entries, complete } })),
+    setPageDirectory: (generation, entries, status = 'complete') =>
+      setState((current) => ({ ...current, pageDirectory: { generation, entries, status } })),
     openPluginPage: (entry) => {
       const directory = state.pageDirectory
       if (!directory?.entries.some((row) => row.ref === entry.ref) || state.backend.kind !== 'connected')

@@ -1,3 +1,4 @@
+import type { PluginBundleRepository } from '@dsh-vscode/domain'
 import { describe, it, expect, vi } from 'vitest'
 import { Rc305PluginPages, pageModules, readPageResource } from './plugin-pages.js'
 
@@ -27,6 +28,15 @@ describe('optional page graph', () => {
     ])
       expect(pageModules({ ...graph, entries })).toEqual([])
   })
+  it('discovers layout, slot and plugin settings contributors with valid dependency lists', () => {
+    for (const dep of ['ui-layout', 'ui-slots', 'ui-plugin-manager']) {
+      const entries = [{ ...row, inject: ['@deepseek-ai/dsh-client-' + dep] }]
+      expect(pageModules({ ...graph, entries })[0]?.moduleName).toBe(row.id)
+    }
+    for (const inject of [['@deepseek-ai/dsh-client-locale'], [...row.inject, 1], null]) {
+      expect(pageModules({ ...graph, entries: [{ ...row, inject }] })).toEqual([])
+    }
+  })
   it('keeps the credential and graph in the adapter, revokes on rebuild and stops on disposal', async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(js())
     let rebuild!: () => void
@@ -54,7 +64,7 @@ describe('optional page graph', () => {
       new URL('/' + row.url, endpoint.baseUrl),
       expect.objectContaining({
         redirect: 'error',
-        headers: { Cookie: 'test=private' },
+        headers: { Cookie: 'test=private', 'X-Dsh-Page-Source': 'parts-v1' },
       }),
     )
     await expect(repo.invoke(page!.ref, { method: 'GET', path: '/api/session' })).rejects.toThrow()
@@ -66,6 +76,65 @@ describe('optional page graph', () => {
     await expect(repo.source(page!.ref)).rejects.toThrow()
     repo.dispose()
     await expect(repo.list('en')).rejects.toThrow()
+  })
+  it('recognizes a shipped official contribution without a profile dependency, only for the active row', async () => {
+    async function* follow(signal: AbortSignal): AsyncGenerator<unknown> {
+      yield { type: 'baseline', graph: { ...graph, entries: [{ ...row, immediately: false }] } }
+      await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }))
+    }
+    const bundle = {
+      name: 'package',
+      enabled: true,
+      installed: false,
+      official: true,
+      optional: true,
+      removable: false,
+      availability: 'installation' as const,
+      overrides: [],
+      rows: [{ moduleName: row.id, entryId: active.entryId, rowId: 'entry' }],
+    }
+    const listBundles = vi.fn<PluginBundleRepository['listBundles']>()
+    const repo = new Rc305PluginPages(
+      { endpoint, fetch, authCookie: () => 'test=private' },
+      follow,
+      () => Promise.resolve({ entries: [active] }),
+      vi.fn(),
+      { listBundles },
+    )
+    for (const change of [
+      { enabled: false },
+      { official: false },
+      { availability: 'missing' as const },
+      { availability: 'profile' as const },
+      { rows: [{ moduleName: row.id, entryId: 'other', rowId: 'entry' }] },
+    ]) {
+      listBundles.mockResolvedValueOnce([{ ...bundle, ...change }])
+      await expect(repo.list('en')).resolves.toEqual([])
+    }
+    listBundles.mockResolvedValueOnce([bundle])
+    expect((await repo.list('en'))[0]?.moduleName).toBe(row.id)
+    repo.dispose()
+  })
+  it('requests bounded large modules only over the authenticated source route', async () => {
+    const source = '测'.repeat(1024 * 1024)
+    const fetcher = vi.fn<typeof fetch>()
+    for (const script of [source, source + 'x'])
+      fetcher.mockResolvedValueOnce(new Response(script, { headers: { 'content-type': 'text/javascript' } }))
+    async function* follow(signal: AbortSignal): AsyncGenerator<unknown> {
+      yield { type: 'baseline', graph }
+      await new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }))
+    }
+    const repo = new Rc305PluginPages(
+      { endpoint, fetch: fetcher, authCookie: () => 'test=private' },
+      follow,
+      () => Promise.resolve({ entries: [active] }),
+      vi.fn(),
+    )
+    const [page] = await repo.list('en')
+    await expect(repo.source(page!.ref)).resolves.toBe(source)
+    expect(new Headers(fetcher.mock.calls[0]?.[1]?.headers).get('x-dsh-page-source')).toBe('parts-v1')
+    await expect(repo.source(page!.ref)).rejects.toThrow()
+    repo.dispose()
   })
   it('uses only the fixed broker, refuses escaped secrets and cancels live calls', async () => {
     const fetcher = vi.fn<typeof fetch>()
@@ -95,6 +164,12 @@ describe('optional page graph', () => {
     expect(fetcher.mock.calls[0]?.[1]?.body).toBeUndefined()
     fetcher.mockResolvedValueOnce(receipt()).mockResolvedValueOnce(reply('{"result":"priv\\u0061te-value"}'))
     await expect(repo.invoke(page!.ref, call)).rejects.toThrow()
+    fetcher.mockResolvedValueOnce(reply('[]'))
+    expect(await repo.invoke(page!.ref, { method: 'collection.list', namespace: 'items' })).toBe('[]')
+    const options = fetcher.mock.calls.at(-1)?.[1]
+    expect(new Headers(options?.headers).get('X-Dsh-Collection')).toBe('items')
+    expect(new Headers(options?.headers).has('X-Dsh-Path')).toBe(false)
+    await expect(repo.invoke(page!.ref, { method: 'collection.list', namespace: 'x/list' })).rejects.toThrow()
     const controller = new AbortController()
     fetcher.mockImplementationOnce(
       (_url, options) =>

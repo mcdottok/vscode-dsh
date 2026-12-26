@@ -13,8 +13,8 @@ it.skipIf(process.env.DSH_LIVE_SMOKE !== '1' || !process.env.DSH_UI_SAMPLE)(
       vi.stubEnv('DSH_TEST_OBSERVER', await testCompanion(folder))
       await withSample(async (backend) => {
         expect(backend.bundle.length).toBeGreaterThan(10000)
-        await backend.info()
-        expect(planCount(await backend.state())).toBe(0)
+        const [state] = await Promise.all([backend.state(), backend.info()])
+        expect(planCount(state)).toBe(0)
       })
     } finally {
       vi.unstubAllEnvs()

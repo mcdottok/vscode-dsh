@@ -1,12 +1,22 @@
 import { z } from 'zod'
-import { isPagePath, isPageJson } from '@dsh-vscode/domain'
+import {
+  pluginPageSourceBytes,
+  isPagePath,
+  isPageRead,
+  isPageCollection,
+  isPageJson,
+} from '@dsh-vscode/domain'
 import { requestBase } from './request-common.js'
 
 const ref = z.uuid()
 const view = z.uuid()
 const path = z.string().max(256).refine(isPagePath)
 export const pageCallSchema = z.discriminatedUnion('method', [
-  z.strictObject({ method: z.literal('GET'), path }),
+  z.strictObject({
+    method: z.literal('collection.list'),
+    namespace: z.string().max(64).refine(isPageCollection),
+  }),
+  z.strictObject({ method: z.literal('GET'), path: z.string().max(256).refine(isPageRead) }),
   z.strictObject({
     method: z.literal('POST'),
     path,
@@ -54,9 +64,41 @@ export const pluginPageRequests = [
   z.strictObject({ ...requestBase, type: z.literal('plugin.page.close'), payload: z.strictObject({ view }) }),
 ] as const
 
+const partLength = 1024 * 1024
+const boundedSource = (source: string): boolean =>
+  source.length <= pluginPageSourceBytes && new TextEncoder().encode(source).length <= pluginPageSourceBytes
+
+// Reassemble once, in order, before computing the sandbox script hash. A partial
+// script is never executed, and pieces cannot be mixed across opens.
+export function pageSourceResponse(source: string): PageResponse {
+  if (source.length <= partLength) return pageResponse.parse({ kind: 'source', source })
+  if (source.length > pluginPageSourceBytes) throw new Error('Module too large')
+  const parts: string[] = []
+  for (let i = 0; i < source.length; i += partLength) parts.push(source.slice(i, i + partLength))
+  return pageResponse.parse({ kind: 'source.parts', parts })
+}
+
 export const pageResponse = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('list'), entries: z.array(entry).max(32) }),
-  z.strictObject({ kind: z.literal('source'), source: z.string().min(1).max(1048576) }),
+  z.strictObject({
+    kind: z.literal('source'),
+    source: z.string().min(1).max(partLength).refine(boundedSource),
+  }),
+  z.strictObject({
+    kind: z.literal('source.parts'),
+    parts: z
+      .array(z.string().min(1).max(partLength))
+      .min(2)
+      .max(3)
+      .refine(
+        (parts) =>
+          parts.length <= 3 &&
+          parts.every(
+            (part, i) => part.length <= partLength && (i === parts.length - 1 || part.length === partLength),
+          ) &&
+          boundedSource(parts.join('')),
+      ),
+  }),
   z.strictObject({
     kind: z.literal('data'),
     json: z

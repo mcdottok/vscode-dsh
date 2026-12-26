@@ -1,11 +1,11 @@
-import { useEffect, useRef, type RefObject, type ReactElement } from 'react'
+import { useEffect, useRef, useState, type RefObject, type ReactElement } from 'react'
 import type { SidebarPage as PageEntry } from './sandbox.js'
 import type { AppStore, AppState } from '../../app/store.js'
 import { requestId } from '../../app/store/ids.js'
 import { useI18n, type Locale } from '../../i18n.js'
 import { useDismissibleLayer } from '../../components/common/useDismissibleLayer.js'
 import { Icon } from '../../ui/Icon.js'
-import { runPage, type OpenPage } from './sandbox.js'
+import { runPage, type OpenPage, type PageNotice, type PageSender } from './sandbox.js'
 import './plugin-pages.css'
 
 type DirectoryState = Pick<
@@ -23,11 +23,11 @@ export function usePageDirectory(
   state: DirectoryState,
   active: boolean,
   locale: Locale,
-): readonly PageEntry[] | undefined {
+): AppState['pageDirectory'] {
   const key = generation(state, locale)
   const directory = state.pageDirectory
   const current = key !== undefined && directory?.generation === key
-  const complete = current && directory.complete !== false
+  const complete = current && (directory.status ?? 'complete') === 'complete'
   useEffect(() => {
     if (!active || !key || complete) return
     const controller = new AbortController()
@@ -39,21 +39,32 @@ export function usePageDirectory(
       )
       if (list.kind !== 'list') return
       const entries: PageEntry[] = []
+      let receivedSource = false
+      const probe: PageSender = async (request, abort) => {
+        const result = await store.sendPage(request, abort)
+        if (result.kind === 'source' || result.kind === 'source.parts') receivedSource = true
+        return result
+      }
       // Probe one candidate at a time. No main component or data channel during discovery.
       for (const entry of list.entries) {
         if (signal.aborted) return
-        const page = await runPage(entry, locale, store.sendPage, signal).catch(() => undefined)
+        const page = await runPage(entry, locale, probe, signal).catch(() => undefined)
         if (page && !signal.aborted) {
           entries.push(page)
-          store.setPageDirectory(key, [...entries], false)
+          store.setPageDirectory(key, [...entries], 'probing')
         }
       }
-      if (!signal.aborted) store.setPageDirectory(key, entries)
+      if (signal.aborted) return
+      // Older Desktop carriers expose the graph but reject every module request.
+      // Retry on the next sidebar open instead of caching an empty directory.
+      if (list.entries.length > 0 && !receivedSource && !entries.length)
+        store.setPageDirectory(key, [], 'unavailable')
+      else store.setPageDirectory(key, entries)
     }
     void discover().catch(() => undefined)
     return () => controller.abort()
   }, [key, store, active, complete, locale])
-  return current ? directory.entries : undefined
+  return current ? directory : undefined
 }
 
 export function PageIcon({ entry }: { entry: PageEntry }): ReactElement {
@@ -97,6 +108,7 @@ export function PluginPageDrawer({
   const close = (): void => store.setDrawer(undefined)
   useDismissibleLayer({ open: true, refs: [dialog], trapFocus: true, onDismiss: close })
   const { entry, view } = page
+  const [notice, setNotice] = useState<{ view: string; kind: PageNotice }>()
   const key = generation(state, locale)
   const active = page.generation === key
   const replacement =
@@ -122,6 +134,7 @@ export function PluginPageDrawer({
       container: content.current,
       view,
       dismiss: () => store.setDrawer(undefined),
+      notice: (kind) => setNotice(kind ? { view, kind } : undefined),
       status: (value) => {
         reported = true
         store.updatePluginPage(view, value)
@@ -153,6 +166,17 @@ export function PluginPageDrawer({
             <Icon name="close" />
           </button>
         </header>
+        {status === 'ready' && notice?.view === view ? (
+          <div role="status">
+            {notice.kind === 'standalone'
+              ? t('pluginPages.standalone')
+              : notice.kind === 'private'
+                ? t('pluginPages.private')
+                : notice.kind === 'readonly'
+                  ? t('pluginPages.readonly')
+                  : t('pluginPages.limited')}
+          </div>
+        ) : null}
         <div className="dsh-plugin-page__body" ref={content} hidden={status !== 'ready'} />
         {status === 'loading' ? (
           <p role="status">{t('pluginPages.loading')}</p>

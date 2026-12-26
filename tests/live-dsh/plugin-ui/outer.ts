@@ -11,6 +11,7 @@ async function exercise(source: string, moduleName: string): Promise<void> {
     if (request.type === 'plugin.page.close') return Promise.resolve({ kind: 'closed' })
     if (request.type !== 'plugin.page.call') throw new Error('Unexpected')
     const { seq, call } = request.payload
+    if (call.method === 'collection.list') throw new Error('Unexpected collection')
     return new Promise((resolve) => {
       pending.set(seq, (json) => resolve({ kind: 'data', json }))
       host.postMessage({

@@ -1,3 +1,8 @@
+.dsh-plugin-page-unavailable {
+  padding: var(--dsh-space-1) var(--dsh-space-2);
+  color: var(--dsh-muted);
+  overflow-wrap: anywhere;
+}
 .dsh-plugin-page-links {
   min-width: 0;
   max-height: min(136px, 22vh);

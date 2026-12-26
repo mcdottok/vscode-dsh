@@ -269,6 +269,17 @@ describe('DSH workspace navigation posture', () => {
     expect(onOpen).not.toHaveBeenCalled()
     expect(onCreate).not.toHaveBeenCalled()
   })
+  it('explains missing page resources without exposing an unverified page button', () => {
+    renderDrawer({
+      open: true,
+      presentation: 'sidebar',
+      onPlugins: vi.fn(),
+      onAutomations: vi.fn(),
+      pageSourceUnavailable: true,
+    })
+    expect(screen.getByText('Plugin page resources unavailable').title).toContain('DSH Desktop')
+    expect(screen.queryByRole('group', { name: 'Plugin pages' })).toBeNull()
+  })
   it('opens plugins and automations from the focused sidebar', () => {
     const onPlugins = vi.fn(),
       onAutomations = vi.fn()

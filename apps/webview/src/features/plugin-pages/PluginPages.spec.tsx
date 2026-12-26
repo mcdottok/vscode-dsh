@@ -39,10 +39,57 @@ it('probes only when visible, skips an incompatible plugin and clears on disconn
   rerender({ active: true, state })
   await waitFor(() => expect(publish).toHaveBeenCalledWith(page.generation, [entry]))
   rerender({ active: true, state: store })
-  expect(result.current).toEqual([entry])
+  expect(result.current?.entries).toEqual([entry])
   rerender({ active: true, state: { ...store, backend: { kind: 'idle' } } })
   expect(result.current).toBeUndefined()
   expect(runPage).toHaveBeenCalledTimes(2)
+})
+it('retries missing Desktop resources on reopen without claiming a sidebar registration', async () => {
+  const store = fixture()
+  const publish = vi.spyOn(store, 'setPageDirectory')
+  const state: AppStore = { ...store, pageDirectory: undefined }
+  vi.mocked(runPage).mockRejectedValue(new Error('Module unavailable'))
+  const { rerender } = renderHook(({ active, current }) => usePageDirectory(store, current, active, 'en'), {
+    initialProps: { active: true, current: state },
+  })
+  await waitFor(() => expect(publish).toHaveBeenCalledWith(page.generation, [], 'unavailable'))
+  const current: AppStore = {
+    ...store,
+    pageDirectory: { generation: page.generation, entries: [], status: 'unavailable' },
+  }
+  rerender({ active: false, current })
+  rerender({ active: true, current })
+  await waitFor(() => expect(store.sendPage).toHaveBeenCalledTimes(2))
+})
+it('keeps non-page plugins hidden when scripts load successfully', async () => {
+  const store = fixture()
+  const publish = vi.spyOn(store, 'setPageDirectory')
+  vi.mocked(store.sendPage)
+    .mockResolvedValueOnce({ kind: 'list', entries: [entry] })
+    .mockResolvedValue({ kind: 'source', source: 'register()' })
+  vi.mocked(runPage).mockImplementation(async (candidate, _locale, send) => {
+    await send({ type: 'plugin.page.source', requestId: 'probe', payload: { ref: candidate.ref } })
+    throw new Error('No main slot')
+  })
+  renderHook(() => usePageDirectory(store, { ...store, pageDirectory: undefined }, true, 'en'))
+  await waitFor(() => expect(publish).toHaveBeenCalledWith(page.generation, []))
+})
+it('keeps an open page visible with a scoped restriction and clears it on navigation', () => {
+  const store = fixture()
+  vi.mocked(runPage).mockImplementation((candidate, _locale, _send, _signal, target) => {
+    if (target?.view === 'one') target.notice?.('private')
+    return Promise.resolve(candidate)
+  })
+  const { rerender } = render(
+    <PluginPageDrawer store={store} state={store} page={{ ...page, status: 'ready' }} />,
+  )
+  expect(screen.getByRole('status').textContent).toContain('credentials')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByRole('dialog').querySelector('.dsh-plugin-page__body')?.hasAttribute('hidden')).toBe(
+    false,
+  )
+  rerender(<PluginPageDrawer store={store} state={store} page={{ ...page, view: 'two', status: 'ready' }} />)
+  expect(screen.queryByRole('status')).toBeNull()
 })
 it('renders the page shell, isolates errors, retries and aborts old instances on navigation and reconnect', () => {
   const store = fixture()

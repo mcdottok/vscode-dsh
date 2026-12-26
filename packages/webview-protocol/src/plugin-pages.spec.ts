@@ -1,6 +1,23 @@
 import { it, expect } from 'vitest'
-import { pageCallSchema, pageResponse } from './plugin-pages.js'
+import { pageCallSchema, pageResponse, pageSourceResponse } from './plugin-pages.js'
 import { webviewRequestSchema } from './schemas.js'
+it('requires canonical source parts and bounds the combined UTF-8 bytes', () => {
+  const chunk = 'x'.repeat(1024 * 1024)
+  const larger = chunk + '脚本'
+  expect(pageSourceResponse('ok')).toEqual({ kind: 'source', source: 'ok' })
+  expect(pageSourceResponse(larger)).toEqual({ kind: 'source.parts', parts: [chunk, '脚本'] })
+  for (const parts of [
+    [chunk],
+    ['x', 'y'],
+    [chunk, ''],
+    [chunk, chunk + 'y'],
+    [chunk, chunk, chunk, 'y'],
+    ['测'.repeat(chunk.length), 'a'],
+  ])
+    expect(pageResponse.safeParse({ kind: 'source.parts', parts }).success).toBe(false)
+  expect(() => pageSourceResponse('测'.repeat(chunk.length) + 'y')).toThrow()
+})
+
 it('only accepts explicit page messages and bounded local JSON requests', () => {
   const get = { method: 'GET', path: '/demo/state' }
   const post = { method: 'POST', path: '/demo/plan.save', body: '{"rows":[1,2]}' }
@@ -11,7 +28,16 @@ it('only accepts explicit page messages and bounded local JSON requests', () => 
     webviewRequestSchema.safeParse({ ...request, payload: { ...request.payload, endpoint: 'host' } }).success,
   ).toBe(false)
   expect(pageCallSchema.safeParse(get).success).toBe(true)
+  const list = { method: 'collection.list', namespace: 'items' }
+  const namespaced = '/api/publisher/board/state'
+  expect(pageCallSchema.safeParse(list).success).toBe(true)
+  expect(pageCallSchema.safeParse({ ...get, path: namespaced }).success).toBe(true)
   for (const item of [
+    { ...list, namespace: 'items/list' },
+    { ...list, namespace: 'constructor' },
+    { ...list, args: {} },
+    { ...post, path: namespaced },
+    { ...get, path: '/api/items/list' },
     { ...get, headers: { Cookie: 'denied' } },
     { ...get, body: '{}' },
     { ...post, method: 'PATCH' },

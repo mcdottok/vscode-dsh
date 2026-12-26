@@ -90,6 +90,7 @@ export interface SessionDrawerProps {
   /** Docks the focused sidebar alongside the conversation when viewport width allows. */
   readonly onPlugins?: () => void
   readonly pageEntries?: readonly PageEntry[] | undefined
+  readonly pageSourceUnavailable?: boolean
   readonly activePageRef?: string | undefined
   readonly onPluginPage?: (entry: PageEntry) => void
   readonly onAutomations?: () => void
@@ -1187,7 +1188,16 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
                   <Icon name="automation-clock" />
                   {t('automation.title')}
                 </button>
-                {props.pageEntries?.length && props.onPluginPage ? (
+                {props.pageSourceUnavailable ? (
+                  <span
+                    role="status"
+                    className="dsh-plugin-page-unavailable"
+                    title={t('pluginPages.sourceHelp')}
+                  >
+                    {t('pluginPages.sourceUnavailable')}
+                    <span className="dsh-sr-only">{t('pluginPages.sourceHelp')}</span>
+                  </span>
+                ) : props.pageEntries?.length && props.onPluginPage ? (
                   <div className="dsh-plugin-page-links" role="group" aria-label={t('pluginPages.group')}>
                     {props.pageEntries.map((entry) => {
                       const title = entry.title || entry.moduleName

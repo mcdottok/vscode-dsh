@@ -912,7 +912,7 @@ const useAppControllerImpl = () => {
       state.accountSessionExpired,
     ],
   )
-  const pageEntries = usePageDirectory(
+  const pageDirectory = usePageDirectory(
     store,
     state,
     sidebarAccountVisible || state.drawer === 'pluginPage',
@@ -927,7 +927,8 @@ const useAppControllerImpl = () => {
   const sessionControl = useMemo(
     () => (
       <SessionDrawer
-        pageEntries={pageEntries}
+        pageEntries={pageDirectory?.entries}
+        pageSourceUnavailable={pageDirectory?.status === 'unavailable'}
         activePageRef={state.drawer === 'pluginPage' ? state.pluginPage?.entry.ref : undefined}
         onPluginPage={(entry) => store.openPluginPage(entry)}
         onPlugins={openPlugins}
@@ -992,7 +993,7 @@ const useAppControllerImpl = () => {
     [
       store,
       openPlugins,
-      pageEntries,
+      pageDirectory,
       state.pluginPage?.entry.ref,
       timelineOnOpenLink,
       state.accountProfileDetails?.accountScopeRevision,

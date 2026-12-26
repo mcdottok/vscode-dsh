@@ -27,6 +27,20 @@ async function run(): Promise<void> {
   )
   if (direct) throw new Error('CSP')
 
+  // A transparent dialog still shows its gradient while the list bleeds through.
+  const layer = document.createElement('div')
+  document.body.append(layer)
+  try {
+    for (const name of ['layer-1', 'layer-2', 'layer-3', 'mask-1']) {
+      layer.style.backgroundColor = 'var(--dsw-alias-bg-' + name + ')'
+      const color = getComputedStyle(layer).backgroundColor
+      if (!color || color === 'rgba(0, 0, 0, 0)' || (name !== 'mask-1' && /rgba|\//u.test(color)))
+        throw new Error('Missing frame surface')
+    }
+  } finally {
+    layer.remove()
+  }
+
   parent.postMessage('isolated', '*')
   await waitFor(() => !!document.querySelector('.kf-field-name input'))
   const write = ![...document.querySelectorAll('.kf-card b')].some((el) => el.textContent === 'UI probe')

@@ -3,7 +3,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readPageResource } from '../../../packages/dsh-adapter/src/versions/rc305/plugin-pages.js'
 import { planCount } from './fixture.js'
-import { startManagedRuntime } from '../harness.js'
+import { adapterOptions, startManagedRuntime } from '../harness.js'
+import { Rc305VersionAdapter } from '../../../packages/dsh-adapter/src/versions/rc305/adapter.js'
+import {
+  parseServerOrigin,
+  type DshBackend,
+  type PluginPageCall,
+} from '../../../packages/domain/src/index.js'
+import { PluginPages } from '../../../packages/application/src/use-cases/plugin-pages.js'
+import { pageResponse } from '../../../packages/webview-protocol/src/plugin-pages.js'
 
 export const sample = '@langdex/dsh-keep-fit'
 export const version = '0.3.0-rc.5'
@@ -36,16 +44,16 @@ export async function withSample(check: Check, reopen?: Check): Promise<void> {
       await copyFile(join(source, file), join(target, file))
     const observer = process.env.DSH_TEST_OBSERVER
     if (!observer) throw new Error('Missing test companion')
-    await writeFile(
-      patchFile,
-      '- insert:\n    - id: observer\n      name: "' +
-        observer.replaceAll('\\', '/') +
-        '"\n    - id: ui-probe\n      name: "' +
-        sample +
-        '"\n',
-    )
+    const companion = '    - id: observer\n      name: "' + observer.replaceAll('\\', '/') + '"\n'
+    const plugin = '    - id: ui-probe\n      name: "' + sample + '"\n'
+    // Regression: both plugins used to wait for webServer, so the first one registered unseen.
+    const rows = process.env.DSH_UI_CONNECT ? plugin + companion : companion + plugin
+    await writeFile(patchFile, '- insert:\n' + rows)
     await exerciseRuntime(home, patchFile, check)
-    if (reopen) await exerciseRuntime(home, patchFile, reopen)
+    if (reopen) {
+      if (process.env.DSH_UI_CONNECT) await writeFile(patchFile, '- insert:\n' + companion + plugin)
+      await exerciseRuntime(home, patchFile, reopen)
+    }
   } finally {
     await rm(home, { recursive: true, force: true, maxRetries: 4 })
   }
@@ -58,6 +66,8 @@ async function exerciseRuntime(home: string, patchFile: string, check: Check): P
     patchFile,
     nodeExecutable: process.env.DSH_UI_NODE ?? process.execPath,
   })
+  let desktop: DshBackend | undefined
+  const pages = new PluginPages(() => (desktop ?? runtime.backend).pluginPages)
   try {
     const { backend, launchUrl } = runtime
     const { endpoint } = backend.connection
@@ -82,22 +92,69 @@ async function exerciseRuntime(home: string, patchFile: string, check: Check): P
       )
     )
       throw new Error('Sample not active')
-    const repo = backend.pluginPages
-    if (!repo) throw new Error('No installed adapter capability')
-    const page = (await repo.list('zh-CN')).find((row) => row.moduleName === sample)
+    if (process.env.DSH_UI_CONNECT) {
+      const address = await fetch(endpoint.baseUrl + '/api/vscode-desktop-connect', {
+        method: 'POST',
+        headers: { cookie },
+        redirect: 'error',
+        signal: AbortSignal.timeout(5000),
+      })
+      if (address.status !== 200) throw new Error('Desktop test carrier unavailable')
+      const launch: unknown = await address.json()
+      if (!record(launch) || typeof launch.url !== 'string') throw new Error('Missing test login')
+      const target = new URL(launch.url)
+      const origin = parseServerOrigin(target.origin)
+      if (
+        !origin ||
+        origin.host !== '127.0.0.1' ||
+        target.protocol !== 'http:' ||
+        origin.port === endpoint.port
+      )
+        throw new Error('Expected dedicated local test carrier')
+      const session = await fetch(target, { redirect: 'manual', signal: AbortSignal.timeout(5000) })
+      await session.body?.cancel()
+      const value = session.headers.getSetCookie()[0]?.split(';')[0]
+      if (session.status !== 303 || !value) throw new Error('Desktop login failed')
+      const adapter = new Rc305VersionAdapter(adapterOptions({ value }))
+      desktop = await adapter.createBackend({
+        ...backend.connection,
+        endpoint: origin,
+        ownership: 'external',
+      })
+    }
+    const page = (await pages.list('zh-CN', abort.signal)).find((row) => row.moduleName === sample)
     if (!page) throw new Error('No active page candidate')
-    const bundle = await repo.source(page.ref)
-    const denied = await repo.invoke(page.ref, { method: 'GET', path: '/dsh-keep-fit-api/other' }).then(
+    const bundle = await pages.source('sidebar', page.ref, 'test-view', abort.signal)
+    let seq = 0
+    const invoke = async (call: PluginPageCall): Promise<string> => {
+      const json = await pages.invoke('sidebar', 'test-view', ++seq, call, abort.signal)
+      pageResponse.parse({ kind: 'data', json })
+      return json
+    }
+    const denied = await invoke({ method: 'GET', path: '/dsh-keep-fit-api/other' }).then(
       () => false,
       () => true,
     )
     if (!denied) throw new Error('Cross-plugin nested route was admitted')
-    const state = (): Promise<string> =>
-      repo.invoke(page.ref, { method: 'GET', path: '/dsh-keep-fit-api/state' })
-    const info = (): Promise<string> =>
-      repo.invoke(page.ref, { method: 'GET', path: '/dsh-keep-fit-api/plugin.info' })
+    const state = (): Promise<string> => invoke({ method: 'GET', path: '/dsh-keep-fit-api/state' })
+    const info = (): Promise<string> => invoke({ method: 'GET', path: '/dsh-keep-fit-api/plugin.info' })
+    if (desktop) {
+      const status = await invoke({ method: 'GET', path: '/dsh-keep-fit-api/sync.status' })
+      const document: unknown = JSON.parse(status)
+      if (
+        !record(document) ||
+        !record(document.sync) ||
+        !record(document.sync.config) ||
+        typeof document.sync.config.configured !== 'boolean' ||
+        !record(document.sync.local) ||
+        /"(?:username|credentialRef|dataFile|dataDir|configFile|url|remotePath|hasPassword)"\s*:/iu.test(
+          status,
+        )
+      )
+        throw new Error('Expected redacted sync status')
+    }
     const save = (body: string): Promise<string> =>
-      repo.invoke(page.ref, { method: 'POST', path: '/dsh-keep-fit-api/plan.save', body })
+      invoke({ method: 'POST', path: '/dsh-keep-fit-api/plan.save', body })
     const original = async (): Promise<string> =>
       readPageResource(
         await fetch(endpoint.baseUrl + '/dsh-keep-fit-api/state', {
@@ -119,7 +176,12 @@ async function exerciseRuntime(home: string, patchFile: string, check: Check): P
     if (planCount(await original()) !== planCount(await state()))
       throw new Error('Original plugin state differs')
   } finally {
+    pages.close('sidebar')
     abort.abort()
-    await runtime.stop()
+    try {
+      await desktop?.close()
+    } finally {
+      await runtime.stop()
+    }
   }
 }
