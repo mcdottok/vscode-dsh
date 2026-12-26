@@ -40,6 +40,7 @@ import {
   Rc302VersionAdapter,
   Rc303VersionAdapter,
   Alpha401VersionAdapter,
+  Alpha402VersionAdapter,
   Rc304VersionAdapter,
   Rc305VersionAdapter,
   Rc02VersionAdapter,
@@ -120,6 +121,7 @@ describe('version adapter family chains', () => {
       new Rc304VersionAdapter(options),
       new Rc305VersionAdapter(options),
       new Alpha401VersionAdapter(options),
+      new Alpha402VersionAdapter(options),
     ]
 
     expect(adapters.map((adapter) => adapter.supportedVersion)).toEqual([...SUPPORTED_DSH_VERSIONS])

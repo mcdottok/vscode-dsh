@@ -172,6 +172,39 @@ export class Rc6SessionRepository implements SessionRepository {
     return Promise.resolve()
   }
 
+  protected async searchSessions(
+    searchText: string,
+    _archived: boolean | undefined,
+    signal?: AbortSignal,
+  ): Promise<{ readonly allowed: ReadonlySet<string>; readonly hasMore: boolean }> {
+    const search = await callRpc<unknown>(this.transport, 'session.search', { query: searchText }, signal)
+    const searchRecord = recordOrUndefined(search)
+    if (
+      searchRecord === undefined ||
+      !Array.isArray(searchRecord.items) ||
+      searchRecord.items.length > 20 ||
+      !searchRecord.items.every((item) => {
+        const row = recordOrUndefined(item)
+        return (
+          row !== undefined &&
+          typeof row.sessionId === 'string' &&
+          row.sessionId.trim() !== '' &&
+          typeof row.snippet === 'string' &&
+          [...row.snippet].length <= 240
+        )
+      }) ||
+      typeof searchRecord.hasMore !== 'boolean'
+    )
+      throw malformedSessionResponse('session search')
+    // The search contract caps this result and reports whether additional
+    // authorized matches exist. Keep the partial result and carry that fact
+    // to the UI so it can ask the user to refine the query.
+    const allowed = new Set(
+      searchRecord.items.map((item) => (recordOrUndefined(item) as { readonly sessionId: string }).sessionId),
+    )
+    return { allowed, hasMore: searchRecord.hasMore }
+  }
+
   public async list(
     query?: SessionListQuery,
     signal?: AbortSignal,
@@ -224,35 +257,9 @@ export class Rc6SessionRepository implements SessionRepository {
       items = items.filter((item) => archivedSessionIds.has(item.id) === query.archived)
     let searchHasMore: boolean | undefined
     if (query?.search !== undefined && query.search.trim() !== '') {
-      const search = await callRpc<unknown>(this.transport, 'session.search', { query: query.search }, signal)
-      const searchRecord = recordOrUndefined(search)
-      if (
-        searchRecord === undefined ||
-        !Array.isArray(searchRecord.items) ||
-        searchRecord.items.length > 20 ||
-        !searchRecord.items.every((item) => {
-          const row = recordOrUndefined(item)
-          return (
-            row !== undefined &&
-            typeof row.sessionId === 'string' &&
-            row.sessionId.trim() !== '' &&
-            typeof row.snippet === 'string' &&
-            [...row.snippet].length <= 240
-          )
-        }) ||
-        typeof searchRecord.hasMore !== 'boolean'
-      )
-        throw malformedSessionResponse('session search')
-      // The search contract caps this result and reports whether additional
-      // authorized matches exist. Keep the partial result and carry that fact
-      // to the UI so it can ask the user to refine the query.
-      const allowed = new Set(
-        searchRecord.items.map(
-          (item) => (recordOrUndefined(item) as { readonly sessionId: string }).sessionId,
-        ),
-      )
+      const { allowed, hasMore } = await this.searchSessions(query.search, query.archived, signal)
       items = items.filter((item) => allowed.has(item.id))
-      searchHasMore = searchRecord.hasMore
+      searchHasMore = hasMore
     }
     if (query?.limit !== undefined) {
       if (searchHasMore !== undefined && items.length > query.limit) searchHasMore = true

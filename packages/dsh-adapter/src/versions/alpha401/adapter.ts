@@ -6,7 +6,6 @@ import { Alpha401SessionRepository } from './session-repository.js'
 import type { VersionAdapterIdentity } from '../../adapter-base.js'
 import type { AlphaLoopbackApiClient, AlphaLoopbackApiClientOptions } from '../alpha/transport.js'
 import { Rc304VersionAdapter } from '../rc304/adapter.js'
-import { acceptsLatestCompatibilityVersion } from '../rc212/compatibility.js'
 import { Rc221AutomationRepository } from '../rc221/automation-repository.js'
 import { alpha401SessionProfile } from './session-wire.js'
 import { EnvironmentWorkspaceRepository } from './workspace-repository.js'
@@ -21,9 +20,7 @@ export class Alpha401VersionAdapter extends Rc304VersionAdapter {
     compatibilityPriority: 460,
     fallback: false,
   }
-  public override supportsCompatibilityVersion(version: string): boolean {
-    return !version.startsWith('0.3.') && acceptsLatestCompatibilityVersion(version)
-  }
+
   protected override createTransportOptions(endpoint: BackendEndpoint): AlphaLoopbackApiClientOptions {
     return {
       ...super.createTransportOptions(endpoint),

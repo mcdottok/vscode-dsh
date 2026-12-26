@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AppError } from '@dsh-vscode/domain'
+import { Alpha402VersionAdapter } from '../src/versions/alpha402/adapter.js'
 import { Alpha401VersionAdapter } from '../src/versions/alpha401/adapter.js'
 import { Rc305VersionAdapter } from '../src/versions/rc305/adapter.js'
 import { Rc304VersionAdapter } from '../src/versions/rc304/adapter.js'
@@ -97,8 +98,9 @@ describe('rc.2 protocol family compatibility', () => {
     ['0.3.0-rc.10+local', 'best-effort', 'rc304', '0.3.0-rc.4'],
     ['0.3.0', 'best-effort', 'rc304', '0.3.0-rc.4'],
     ['0.4.0-alpha.1', 'exact', 'alpha401', '0.4.0-alpha.1'],
-    ['0.4.0-alpha.2', 'best-effort', 'alpha401', '0.4.0-alpha.1'],
-    ['1.0.0', 'best-effort', 'alpha401', '0.4.0-alpha.1'],
+    ['0.4.0-alpha.2', 'exact', 'alpha402', '0.4.0-alpha.2'],
+    ['0.4.0-alpha.3', 'best-effort', 'alpha402', '0.4.0-alpha.2'],
+    ['1.0.0', 'best-effort', 'alpha402', '0.4.0-alpha.2'],
     ['0.3.0-rc.1', 'exact', 'rc301', '0.3.0-rc.1'],
     ['0.2.3-alpha.4', 'exact', 'alpha234', '0.2.3-alpha.4'],
     ['0.2.3-alpha.3', 'exact', 'alpha233', '0.2.3-alpha.3'],
@@ -111,6 +113,7 @@ describe('rc.2 protocol family compatibility', () => {
     const fixture = new ProbeFixtureTransport()
     const older = new ProbeFixtureTransport()
     const adapters = [
+      Alpha402VersionAdapter,
       Alpha401VersionAdapter,
       Rc305VersionAdapter,
       Rc304VersionAdapter,
@@ -142,13 +145,16 @@ describe('rc.2 protocol family compatibility', () => {
     if (mode === 'exact') expect(result?.capabilities.compatibilityWarning).toBeUndefined()
     expect(fixture.methods).toEqual(['session.list', 'workspace.list'])
     expect(fixture.closeCalls).toBe(1)
-    if (['rc302', 'rc303', 'rc304', 'rc305', 'alpha401'].includes(protocolVersion)) {
+    if (['rc302', 'rc303', 'rc304', 'rc305', 'alpha401', 'alpha402'].includes(protocolVersion)) {
       if (mode === 'exact') expect(result?.capabilities.workspaceArchiveAll).toBe(true)
       else {
         expect(result?.capabilities.workspaceArchiveAll).not.toBe(true)
         expect(result?.capabilities.compatibilityWarning).toContain(adapterVersion)
       }
     }
+    expect(result?.capabilities.features.has('agent-team-default')).toBe(
+      protocolVersion === 'alpha402' && mode === 'exact',
+    )
     if (protocolVersion === 'rc305') expect(result?.capabilities.queueResume).not.toBe(true)
     expect(older.methods).toEqual([])
   })
