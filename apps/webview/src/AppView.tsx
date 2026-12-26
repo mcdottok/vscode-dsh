@@ -68,6 +68,7 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
     composerOnIngestFiles,
     composerOnPickAttachment,
     composerOnPinEditorContext,
+    composerOnPinEditorContextSelection,
     composerOnPopupSelect,
     composerOnPreviewEditorContext,
     composerOnReferenceQueryChange,
@@ -519,6 +520,7 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
                 key={`${state.connectionEpoch}:${active.id}`}
                 onRename={backend.kind === 'connected' ? renameHeaderSession : undefined}
                 active={active}
+                running={activeRunning}
                 activeSubagent={activeSubagent}
                 ancestors={activeSubagentState?.ancestors}
                 sessions={state.sessions}
@@ -647,6 +649,7 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
                       editorContextAvailableKinds={state.editorContextAvailableKinds}
                       editorContextLoading={state.editorContextLoading}
                       onCaptureEditorContext={composerOnCaptureEditorContext}
+                      onPinEditorContextSelection={composerOnPinEditorContextSelection}
                       onRemoveEditorContext={composerOnRemoveEditorContext}
                       onPinEditorContext={composerOnPinEditorContext}
                       onPreviewEditorContext={composerOnPreviewEditorContext}
@@ -1036,6 +1039,7 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
                                 editorContextAvailableKinds: state.editorContextAvailableKinds,
                                 editorContextLoading: state.editorContextLoading,
                                 onCaptureEditorContext: composerOnCaptureEditorContext,
+                                onPinEditorContextSelection: composerOnPinEditorContextSelection,
                                 onRemoveEditorContext: composerOnRemoveEditorContext,
                                 onPinEditorContext: composerOnPinEditorContext,
                                 onPreviewEditorContext: composerOnPreviewEditorContext,

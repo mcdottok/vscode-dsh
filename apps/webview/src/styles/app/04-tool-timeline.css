@@ -7,6 +7,25 @@
   white-space: nowrap;
 }
 
+/* A goal objective is user-facing content, not a preview: keep its status pill
+ * beside it and let the full title wrap within the row instead of clipping it. */
+.dsh-timeline__goal-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--dsh-space-2);
+  min-width: 0;
+}
+
+.dsh-timeline__goal-title {
+  display: block;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: var(--dsh-line-height-body);
+}
+
 .dsh-timeline__event-body,
 .dsh-timeline__event-error {
   white-space: pre-wrap;
@@ -404,27 +423,12 @@ button.dsh-timeline__turn-terminal-title:focus-visible {
 
 .dsh-timeline:has(.dsh-timeline__tail-footer) {
   --dsh-timeline-footer-row: max(28px, var(--dsh-font-size-xs) * 1.6 + 4px);
-  --dsh-timeline-footer-usage: calc(
-    var(--dsh-font-size-xs) * var(--dsh-line-height-body) + var(--dsh-timeline-usage-gap)
-  );
   --dsh-timeline-footer-height: calc(var(--dsh-timeline-footer-row) + var(--dsh-space-2));
   padding-block-end: 0;
 }
 
-.dsh-timeline[data-scroll-follow='pinned']:has(
-    .dsh-timeline__tail-footer:not(
-      :has(.dsh-timeline__turn-usage > :is([data-open='true'], [data-moving='true']))
-    )
-  ) {
+.dsh-timeline[data-scroll-follow='pinned']:has(.dsh-timeline__tail-footer) {
   scroll-padding-block-end: var(--dsh-timeline-footer-scroll-padding, var(--dsh-timeline-footer-height));
-}
-
-.dsh-timeline:has(
-  .dsh-timeline__tail-usage[data-open='true'] + .dsh-timeline__tail-actions[data-open='true']
-) {
-  --dsh-timeline-footer-scroll-padding: calc(
-    var(--dsh-timeline-footer-height) + var(--dsh-timeline-footer-usage)
-  );
 }
 
 .dsh-timeline__tail-footer {
@@ -440,13 +444,10 @@ button.dsh-timeline__turn-terminal-title:focus-visible {
   padding-inline: 0;
 }
 
-/* The last focused row and its reply card already add a bottom inset. */
-.dsh-timeline[data-transcript-view] .dsh-timeline__tail-usage[data-open='true'] {
-  margin-block-start: calc(var(--dsh-timeline-usage-gap) - 2 * var(--dsh-space-1));
-}
-
-/* The live status and completed actions share one row. The usage disclosure
- * adds its own row only once the turn has statistics to show. */
+/* The live status and completed actions share one row after settlement; usage
+ * is one control within the completed actions, never a separate disclosure
+ * underneath them. While a turn is still running, completed interim actions
+ * take the next row so they remain visible without covering live activity. */
 .dsh-timeline__tail-activity,
 .dsh-timeline__tail-complete {
   grid-area: 1 / 1;
@@ -461,6 +462,7 @@ button.dsh-timeline__turn-terminal-title:focus-visible {
 }
 
 .dsh-timeline__tail-footer[data-running='true'] .dsh-timeline__tail-activity {
+  grid-area: 1 / 1;
   --dsh-tail-activity-delay: calc(
     45ms * var(--dsh-motion-duration-factor, 1) * var(--dsh-motion-system-factor, 1)
   );
@@ -468,8 +470,11 @@ button.dsh-timeline__turn-terminal-title:focus-visible {
     var(--dsh-tail-activity-delay) backwards;
 }
 
-:is(.dsh-timeline__tail-usage, .dsh-timeline__tail-actions)[data-open='true'][data-moving='false']
-  > .dsh-disclosure__inner {
+.dsh-timeline__tail-footer[data-running='true'] .dsh-timeline__tail-complete {
+  grid-area: 2 / 1;
+}
+
+.dsh-timeline__tail-actions[data-open='true'][data-moving='false'] > .dsh-disclosure__inner {
   overflow: visible;
 }
 
@@ -484,37 +489,28 @@ button.dsh-timeline__turn-terminal-title:focus-visible {
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* Crossfade the completed usage and actions smoothly into the live status slot
- * without center-origin scale wobble. */
-:is(.dsh-timeline__tail-usage, .dsh-timeline__tail-actions).dsh-scale-transition {
+/* Crossfade completed actions into the live status slot without center-origin
+ * scale wobble. */
+.dsh-timeline__tail-actions.dsh-scale-transition {
   transform: translateY(4px);
   transform-origin: left top;
 }
 
-:is(.dsh-timeline__tail-usage, .dsh-timeline__tail-actions).dsh-scale-transition[data-open='true'] {
-  transform: translateY(0);
-}
-
-.dsh-timeline__tail-usage.dsh-scale-transition[data-open='true'] {
-  transition-delay:
-    calc(var(--dsh-motion-duration-fast) * 0.35), calc(var(--dsh-motion-duration-fast) * 0.35),
-    var(--dsh-motion-delay-none);
-}
-
 .dsh-timeline__tail-actions.dsh-scale-transition[data-open='true'] {
+  transform: translateY(0);
   transition-delay:
     calc(var(--dsh-motion-duration-fast) * 0.6), calc(var(--dsh-motion-duration-fast) * 0.6),
     var(--dsh-motion-delay-none);
-}
-
-.dsh-timeline__tail-usage[data-open='true']:has(+ .dsh-timeline__tail-actions[data-open='true']) {
-  margin-block-end: var(--dsh-timeline-usage-gap);
 }
 
 .dsh-timeline__tail-actions .dsh-message-actions {
   min-block-size: var(--dsh-timeline-footer-row);
   margin: 0;
   flex-wrap: nowrap;
+}
+
+.dsh-timeline__tail-footer[data-running='true'] .dsh-timeline__tail-actions .dsh-message-actions {
+  margin-block-start: var(--dsh-space-1);
 }
 
 .dsh-timeline__tail-actions .dsh-message-actions__feedback-status {
@@ -524,12 +520,9 @@ button.dsh-timeline__turn-terminal-title:focus-visible {
   white-space: nowrap;
 }
 
-.dsh-message-actions.dsh-message-actions--reserved > .dsh-message-actions__time {
-  margin-inline-start: 0;
-}
-
-/* Pin the live status strip while running; once settled, keep usage and actions
- * in normal flow strictly below the reply so their growth never overlaps text. */
+/* Pin the live footer, including actions on a completed interim reply, while
+ * running; once settled, keep usage and actions in normal flow strictly below
+ * the reply so their growth never overlaps text. */
 .dsh-timeline[data-scroll-follow='pinned'] .dsh-timeline__tail-footer[data-running='true'] {
   position: sticky;
   inset-block-end: 0;
@@ -637,6 +630,16 @@ button.dsh-timeline__turn-terminal-title:focus-visible {
   width: 14px;
   height: 14px;
   color: var(--dsh-muted);
+}
+
+.dsh-code-context > .dsh-file-icon,
+.dsh-message-context > summary > .dsh-file-icon,
+.dsh-timeline__attachment > .dsh-file-icon {
+  display: inline-flex;
+  position: relative;
+  flex: none;
+  width: 14px;
+  height: 14px;
 }
 
 .dsh-code-context:hover,

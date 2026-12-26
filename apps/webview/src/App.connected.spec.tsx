@@ -343,6 +343,7 @@ function storeFor(state: AppState): AppStore {
     respondToQuestion: vi.fn(),
     cancelQuestion: vi.fn(),
     captureEditorContext: vi.fn().mockResolvedValue(undefined),
+    pinEditorContextSelection: vi.fn().mockResolvedValue(undefined),
     setEditorContextPinned: vi.fn().mockResolvedValue(undefined),
     refreshEditorContext: vi.fn().mockResolvedValue(undefined),
     previewEditorContext: vi.fn().mockResolvedValue(undefined),
@@ -1219,6 +1220,32 @@ describe('App connected rendering', () => {
     expect(screen.getByRole('button', { name: 'Switch session: Session' })).toBeDefined()
     expect(screen.getByRole('button', { name: 'New Session' })).toBeDefined()
     expect(screen.getByRole('button', { name: 'Settings' })).toBeDefined()
+  })
+
+  it('spins beside the active session title while it is running and stops when the turn finishes', () => {
+    const idle = connectedState(true)
+    const { updateState } = renderWithMutableState(idle)
+    const header = screen.getByRole('toolbar', { name: 'DSH toolbar' })
+    const rename = within(header).getByRole('button', { name: 'Rename session Session' })
+    expect(header.querySelector('.dsh-session-running')).toBeNull()
+
+    updateState({
+      ...idle,
+      sessions: [{ ...idle.sessions[0]!, status: 'running' }],
+    })
+    const indicator = header.querySelector('.dsh-session-running')
+    expect(indicator).not.toBeNull()
+    expect(indicator?.getAttribute('aria-hidden')).toBe('true')
+    expect(indicator?.parentElement).toBe(header)
+    expect(indicator?.nextElementSibling).toBe(rename)
+    expect(rename.textContent).toBe('Session')
+
+    updateState({
+      ...idle,
+      sessions: [{ ...idle.sessions[0]!, status: 'completed' }],
+    })
+    expect(header.querySelector('.dsh-session-running')).toBeNull()
+    expect(within(header).getByRole('button', { name: 'Rename session Session' })).toBe(rename)
   })
 
   it('updates the archived delete action when the connected plugin inventory changes', async () => {
