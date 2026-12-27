@@ -13,6 +13,61 @@ interface RecentUpdateGroup {
 /** Curated concise highlights for the latest releases shown in the What's New dialog. */
 export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
   {
+    version: '0.2.5',
+    groups: [
+      {
+        title: { zh: '发送前先固定选区', en: 'Pin selections before sending' },
+        highlights: {
+          zh: [
+            '选中文字后，点击输入框上方文件名旁的图钉。可以固定多个选区一起发送，未固定的自动选区只保留为草稿。',
+            '点击回复下方的「用量」查看本轮明细。右键点击消息中的链接，可复制链接名称或地址。',
+          ],
+          en: [
+            'Select text in the editor and click the pin next to the file name above the composer. You can send several pinned selections together. Unpinned selections stay in the draft.',
+            'Click Usage below a reply for a breakdown of that turn, or right-click a link in chat to copy its name or address.',
+          ],
+        },
+      },
+      {
+        title: { zh: '会话搜索与模型设置', en: 'Session search and model settings' },
+        highlights: {
+          zh: [
+            '连接支持全文搜索的 DSH 后，可按消息内容查找会话。切换团队协作后，新会话会沿用你的选择。',
+            '在支持这些功能的 DSH 中，可为工作区添加多个目录、按任务配置辅助模型，或在停止任务后从输入框恢复发送排队消息。',
+          ],
+          en: [
+            'With a compatible DSH version, search sessions by message content and carry your Agent Teams choice over to new sessions.',
+            'Where supported, add multiple folders to a workspace, choose auxiliary models by task, and resume queued messages from the composer after stopping a run.',
+          ],
+        },
+      },
+      {
+        title: { zh: '跨工作区自动化', en: 'Automation across workspaces' },
+        highlights: {
+          zh: [
+            '跨工作区管理自动化任务，搜索时区、分列选择时间或设置 Cron 规则。可预览关联会话，在自动回复前查看触发卡。',
+          ],
+          en: [
+            'Manage tasks across workspaces, search time zones, and schedule runs with the time picker or a Cron rule. Preview linked sessions and see what triggered each automated reply.',
+          ],
+        },
+      },
+      {
+        title: { zh: '文件与长会话', en: 'Files and long conversations' },
+        highlights: {
+          zh: [
+            '本机会话可预览工作区外的文件和只读差异。回复下方优先显示 DSH 提供的本轮变更，交付文件按名称自动换行。',
+            '修复部分大型会话无法打开或加载时断连的问题。向上翻页、重复点击当前会话和回复结束时，阅读位置更稳定。',
+          ],
+          en: [
+            'Preview files and read-only diffs outside the workspace in local sessions. Replies use the DSH change list when available, and shared files wrap to fit the panel.',
+            'Fixed failures and disconnects when opening large sessions. Your reading position is more stable when loading older messages, selecting the same session again, or finishing a reply.',
+          ],
+        },
+      },
+    ],
+  },
+  {
     version: '0.2.4',
     groups: [
       {
@@ -147,31 +202,6 @@ export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
           en: [
             'Added support for DSH 0.3.0-rc.3 and 0.3.0-rc.4.',
             'The extension now works with VS Code 1.106.0 and later.',
-          ],
-        },
-      },
-    ],
-  },
-  {
-    version: '0.2.2',
-    groups: [
-      {
-        title: {
-          zh: 'DSH 0.3.0-rc.2 适配、兼容模式与会话管理优化',
-          en: 'DSH 0.3.0-rc.2 support, compatibility mode, and session management',
-        },
-        highlights: {
-          zh: [
-            '支持 DSH 0.3.0-rc.2。遇到更新版本时，自动用最新已适配的协议进行只读检查，通过后以兼容模式连接。',
-            '未分组的本机旧对话可直接归档和恢复。空的「未分组」自动隐藏，选好目标工作区即可移动会话。',
-            '最后一条消息的操作栏始终可见，悬停时间即可查看完整日期和时间。压缩摘要预览移到统计信息旁。',
-            '点击单行文件链接只定位光标，链接明确指定范围时才选中对应内容。',
-          ],
-          en: [
-            'Added support for DSH 0.3.0-rc.2. For newer releases, the extension tries the latest supported protocol and connects in compatibility mode if read-only checks pass.',
-            'Archive or restore older ungrouped local sessions without opening them. The Ungrouped section hides when empty, and choosing a destination workspace moves the session immediately.',
-            'The latest message keeps its actions visible. Hover over a timestamp for the full date and time, and preview compaction summaries next to the statistics.',
-            'Single-line file links now place the cursor without selecting text. Links with explicit ranges still select the specified text.',
           ],
         },
       },
