@@ -533,6 +533,19 @@ describe('OptionalBundleManager', () => {
         'true',
       ),
     )
+    // The toggle updates before the post-enable catalog refresh runs.
+    await waitFor(() => {
+      expect(requests.map((request) => request.type)).toEqual([
+        'plugin.bundles.list',
+        'plugin.registries.list',
+        'plugin.bundle.setEnabled',
+        'plugin.bundles.list',
+        'plugin.registries.list',
+      ])
+      expect(screen.getByRole('button', { name: 'Refresh bundles' }).hasAttribute('data-refreshing')).toBe(
+        false,
+      )
+    })
     const search = screen.getByRole('searchbox', { name: 'Search plugins' })
     const requestsBeforeFiltering = requests.length
     fireEvent.change(search, { target: { value: 'hide every bundle' } })
