@@ -4,7 +4,6 @@ import type { Rc6SessionRepositoryOptions } from '../../repositories/session-rep
 import type { Rc6WorkspaceRepository } from '../../repositories/workspace-repository.js'
 import type { AlphaLoopbackApiClient } from '../alpha/transport.js'
 import { Alpha401VersionAdapter } from '../alpha401/adapter.js'
-import { acceptsLatestCompatibilityVersion } from '../rc212/compatibility.js'
 import { Alpha402SessionRepository } from './session-repository.js'
 
 /** dsh-v0.4.0-alpha.2 / 22f5e5ba5fe4990824a6d5101e75d752763d9ac0 */
@@ -15,10 +14,6 @@ export class Alpha402VersionAdapter extends Alpha401VersionAdapter {
     protocolVersion: 'alpha402',
     compatibilityPriority: 470,
     fallback: false,
-  }
-
-  public override supportsCompatibilityVersion(version: string): boolean {
-    return !version.startsWith('0.3.') && acceptsLatestCompatibilityVersion(version)
   }
 
   public override async probe(
