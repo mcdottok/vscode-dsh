@@ -224,6 +224,8 @@ function drawerElement(
       onLocaleFromDsh={vi.fn()}
       conversationFontSize="medium"
       onConversationFontSizeChange={vi.fn()}
+      showThirdPartyPluginEntries
+      onShowThirdPartyPluginEntriesChange={vi.fn()}
       onDiscoverModels={vi.fn().mockResolvedValue([])}
       onDiscoverCustomModels={vi.fn().mockResolvedValue([])}
       onConfigureSecret={vi.fn().mockResolvedValue(true)}
@@ -304,7 +306,7 @@ describe('SettingsDrawer', () => {
     expect(onSetSessionFilter).toHaveBeenLastCalledWith('')
   })
 
-  it('hides the Plugin settings section when the Host cannot store a Session filter', () => {
+  it('keeps the local plugin entry switch when the Host cannot store a Session filter', () => {
     render(
       drawerElement(
         { onLoadSettings: vi.fn().mockResolvedValue({ ...settingsFixture(), sessionFilter: 'mnemon-' }) },
@@ -312,8 +314,45 @@ describe('SettingsDrawer', () => {
         true,
       ),
     )
-    expect(screen.queryByRole('region', { name: 'Plugin settings' })).toBeNull()
-    expect(screen.queryByRole('textbox', { name: 'Session filter' })).toBeNull()
+    const pluginSettings = screen.getByRole('region', { name: 'Extension preferences' })
+    expect(
+      within(pluginSettings).getByRole('switch', { name: 'Show third-party plugin entries' }),
+    ).toBeDefined()
+    expect(within(pluginSettings).queryByRole('textbox', { name: 'Session filter' })).toBeNull()
+  })
+
+  it('shows the local third-party plugin entry preference and reports both changes', async () => {
+    const onShowThirdPartyPluginEntriesChange = vi.fn()
+    const view = renderDrawer({ onShowThirdPartyPluginEntriesChange })
+    const pluginSettings = await screen.findByRole('region', { name: 'Extension preferences' })
+    expect(
+      within(pluginSettings).getByText(
+        'Show third-party plugin entries in the sidebar and provide an independent interface (currently only some plugins are supported, and some features are limited).',
+      ),
+    ).toBeDefined()
+    const enabled = within(pluginSettings).getByRole('switch', { name: 'Show third-party plugin entries' })
+    expect(enabled.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(enabled)
+    expect(onShowThirdPartyPluginEntriesChange).toHaveBeenNthCalledWith(1, false)
+
+    view.rerender(drawerElement({ showThirdPartyPluginEntries: false, onShowThirdPartyPluginEntriesChange }))
+    const disabled = within(pluginSettings).getByRole('switch', { name: 'Show third-party plugin entries' })
+    expect(disabled).toBe(enabled)
+    expect(disabled.getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(disabled)
+    expect(onShowThirdPartyPluginEntriesChange).toHaveBeenNthCalledWith(2, true)
+  })
+
+  it('localizes the third-party plugin entry name and description in Chinese', async () => {
+    window.localStorage.setItem('dsh-webview-locale', 'zh')
+    renderDrawer({ locale: 'zh', connected: false }, true)
+    const pluginSettings = await screen.findByRole('region', { name: '拓展偏好设置' })
+    expect(within(pluginSettings).getByRole('switch', { name: '显示第三方插件入口' })).toBeDefined()
+    expect(
+      within(pluginSettings).getByText(
+        '在侧边栏展示第三方插件入口，并提供独立界面（目前仅支持部分插件且部分功能受限）。',
+      ),
+    ).toBeDefined()
   })
 
   it('names the reason the Session filter is rejected and marks the input invalid', async () => {
@@ -801,7 +840,7 @@ describe('SettingsDrawer', () => {
     expect(within(panel).queryByRole('region', { name: 'Editor integration' })).toBeNull()
     const about = within(panel).getByRole('region', { name: 'About' })
     const interfaceSettings = within(panel).getByRole('region', { name: 'Interface settings' })
-    const pluginSettings = within(panel).getByRole('region', { name: 'Plugin settings' })
+    const pluginSettings = within(panel).getByRole('region', { name: 'Extension preferences' })
     const preferences = within(panel).getByRole('region', { name: 'DSH preferences' })
     const position = (element: Element): number => Array.from(panel.children).indexOf(element)
 

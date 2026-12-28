@@ -33,6 +33,10 @@ export function sessionBelongsToWorkspaces(
 }
 export function requiresTrustedWorkspace(type: WebviewRequest['type']): boolean {
   switch (type) {
+    case 'plugin.page.list':
+    case 'plugin.page.source':
+    case 'plugin.page.call':
+    case 'plugin.page.close':
     case 'workspace.rename':
     case 'workspace.archiveAllSessions':
     case 'workspace.reveal':

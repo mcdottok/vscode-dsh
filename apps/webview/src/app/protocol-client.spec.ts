@@ -29,6 +29,20 @@ beforeEach(() => {
 afterEach(() => listeners.clear())
 
 describe('ProtocolClient', () => {
+  it('ignores a forged Host message from an opaque frame', () => {
+    const client = new ProtocolClient({ postMessage: vi.fn(), getState: vi.fn(), setState: vi.fn() })
+    const received = vi.fn()
+    client.subscribe(received)
+    const data = {
+      protocolVersion: PROTOCOL_VERSION,
+      message: { type: 'event', name: 'connection.lost', sequence: 1, payload: { reason: 'fixture' } },
+    }
+    for (const listener of listeners) listener(new MessageEvent('message', { data, origin: 'null' }))
+    expect(received).not.toHaveBeenCalled()
+    client.handle(data)
+    expect(received).toHaveBeenCalledOnce()
+    client.dispose()
+  })
   it('publishes one complete projection baseline after all bounded parts arrive', () => {
     const client = new ProtocolClient({
       postMessage: () => undefined,

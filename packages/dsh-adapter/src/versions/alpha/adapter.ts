@@ -19,6 +19,7 @@ import {
   type ModsBandRepository,
   type InspectorDevtoolsRepository,
   type EditorBridgeRepository,
+  supportsPluginPagesVersion,
 } from '@dsh-vscode/domain'
 
 import { DshVersionAdapterBase, type VersionAdapterIdentity } from '../../adapter-base.js'
@@ -31,6 +32,7 @@ import {
 import { withBestEffortAdapterCapabilities, withExactAdapterCapabilities } from '../../compatibility.js'
 import type { Rc6AdapterOptions } from '../rc6/adapter.js'
 import type { ExportFileSystem } from '../../repositories/export-repository.js'
+import { Rc305PluginPages } from '../rc305/plugin-pages.js'
 import { Rc6CommandRepository, type CommandAttachmentWire } from '../../repositories/command-repository.js'
 import { Rc6CredentialRepository } from '../../repositories/credential-repository.js'
 import { Rc6ExportRepository } from '../../repositories/export-repository.js'
@@ -261,7 +263,13 @@ export class Alpha1VersionAdapter extends DshVersionAdapterBase {
     const jobs = this.createJobRepository(transport)
     const automations = this.createAutomationRepository(transport)
     const schedules = this.createScheduleRepository(transport)
+    const plugins = this.createPluginRepository(transport)
     const pluginBundles = this.createPluginBundleRepository(transport)
+    const pluginPages = supportsPluginPagesVersion(backend.capabilities.dshVersion)
+      ? this.createPluginPages(transport, backend.endpoint, plugins, pluginBundles, () =>
+          eventsHolder.value?.publish({ type: 'remote.event', name: 'plugin-manager/changed', args: [] }),
+        )
+      : undefined
     const account = this.createAccountLifecycleRepository(transport)
     const userQuestions = this.createUserQuestionRepository(transport)
     const modsBand = this.createModsBandRepository(transport)
@@ -309,7 +317,8 @@ export class Alpha1VersionAdapter extends DshVersionAdapterBase {
       settings: this.settingsRepository(transport),
       skills: new Rc6SkillRepository(transport),
       commands: new Rc6CommandRepository(transport, this.commandAttachmentWire),
-      plugins: this.createPluginRepository(transport),
+      plugins,
+      ...(pluginPages === undefined ? {} : { pluginPages }),
       ...(pluginBundles === undefined ? {} : { pluginBundles }),
       ...(account === undefined ? {} : { account }),
       presets: this.createPresetRepository(transport),
@@ -322,6 +331,7 @@ export class Alpha1VersionAdapter extends DshVersionAdapterBase {
       close: async () => {
         if (closed) return
         closed = true
+        pluginPages?.dispose()
         sessions.dispose()
         try {
           await Promise.all([
@@ -336,6 +346,22 @@ export class Alpha1VersionAdapter extends DshVersionAdapterBase {
       },
     }
     return Promise.resolve(backendValue)
+  }
+
+  protected createPluginPages(
+    transport: AlphaLoopbackApiClient,
+    endpoint: BackendEndpoint,
+    plugins: PluginRepository,
+    bundles: PluginBundleRepository | undefined,
+    invalidate: () => void,
+  ): DshBackend['pluginPages'] {
+    return new Rc305PluginPages(
+      this.createTransportOptions(endpoint),
+      (signal) => transport.openRemoteStream('pluginEvents/follow', {}, signal),
+      (signal) => plugins.inventory(signal),
+      invalidate,
+      bundles,
+    )
   }
 
   /** Optional plugin methods are probed independently of the native DSH API family. */

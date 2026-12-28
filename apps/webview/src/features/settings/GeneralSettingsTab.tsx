@@ -296,8 +296,27 @@ export function GeneralSettingsTab(input: GeneralSettingsTabProps): ReactElement
           </>
         )}
       </SettingCard>
-      {props.onSetSessionFilter === undefined ? null : (
-        <SettingCard ariaLabel={t('settings.pluginSettings')} title={t('settings.pluginSettings')}>
+      <SettingCard ariaLabel={t('settings.pluginSettings')} title={t('settings.pluginSettings')}>
+        <SettingRow
+          title={t('settings.showThirdPartyPluginEntries.label')}
+          description={t('settings.showThirdPartyPluginEntries.hint')}
+          control={
+            <button
+              className="dsh-settings__switch"
+              type="button"
+              role="switch"
+              aria-label={t('settings.showThirdPartyPluginEntries.label')}
+              aria-checked={props.showThirdPartyPluginEntries ?? true}
+              disabled={props.onShowThirdPartyPluginEntriesChange === undefined}
+              onClick={() => {
+                props.onShowThirdPartyPluginEntriesChange?.(!(props.showThirdPartyPluginEntries ?? true))
+              }}
+            >
+              <span aria-hidden="true" />
+            </button>
+          }
+        />
+        {props.onSetSessionFilter === undefined ? null : (
           <SettingRow
             title={t('settings.sessionFilter.label')}
             description={t('settings.sessionFilter.hint')}
@@ -317,8 +336,8 @@ export function GeneralSettingsTab(input: GeneralSettingsTabProps): ReactElement
               ) : undefined
             }
           />
-        </SettingCard>
-      )}
+        )}
+      </SettingCard>
       <SettingCard ariaLabel={t('settings.keyboardShortcuts')}>
         <SettingRow
           title={t('settings.keyboardShortcuts')}

@@ -25,6 +25,7 @@ import { cacheHitRate } from '@dsh-vscode/timeline'
 import { formatDshErrorMessage } from './app/friendly-error.js'
 import { StatsLine } from './features/chat/StatsLine.js'
 import { SidebarCostMeter } from './features/sessions/SidebarCostMeter.js'
+import { usePageDirectory } from './features/plugin-pages/PluginPages.js'
 import { SessionDrawer } from './features/sessions/SessionDrawer.js'
 import { useWideSidebarViewport } from './features/sessions/useWideSidebarViewport.js'
 import { useScheduleSessionActions } from './app/useScheduleSessionActions.js'
@@ -61,6 +62,8 @@ import {
   legacyConversationFontSizePx,
   readThemePreference,
   rememberThemePreference,
+  readShowThirdPartyPluginEntries,
+  rememberShowThirdPartyPluginEntries,
   type ConversationFontSize,
   type ThemePreference,
 } from './app/ui-preferences.js'
@@ -185,6 +188,9 @@ const useAppControllerImpl = () => {
     readConversationFontSize(),
   )
   const [themePreference, setThemePreferenceState] = useState<ThemePreference>(() => readThemePreference())
+  const [showThirdPartyPluginEntries, setShowThirdPartyPluginEntriesState] = useState<boolean>(() =>
+    readShowThirdPartyPluginEntries(),
+  )
   const {
     adoptExplicitLocaleFromDsh,
     readDshSettingsForUi,
@@ -239,6 +245,11 @@ const useAppControllerImpl = () => {
   const setThemePreference = useCallback((next: ThemePreference): void => {
     setThemePreferenceState(next)
     rememberThemePreference(next)
+  }, [])
+
+  const setShowThirdPartyPluginEntries = useCallback((next: boolean): void => {
+    setShowThirdPartyPluginEntriesState(next)
+    rememberShowThirdPartyPluginEntries(next)
   }, [])
 
   useLayoutEffect(() => {
@@ -911,6 +922,12 @@ const useAppControllerImpl = () => {
       state.accountSessionExpired,
     ],
   )
+  const pageDirectory = usePageDirectory(
+    store,
+    state,
+    showThirdPartyPluginEntries && (sidebarAccountVisible || state.drawer === 'pluginPage'),
+    locale,
+  )
   const [pluginsRequested, setPluginsRequested] = useState(false)
   if (pluginsRequested && state.drawer !== 'settings') setPluginsRequested(false)
   const openPlugins = useStableCallback((): void => {
@@ -920,6 +937,14 @@ const useAppControllerImpl = () => {
   const sessionControl = useMemo(
     () => (
       <SessionDrawer
+        pageEntries={showThirdPartyPluginEntries ? pageDirectory?.entries : undefined}
+        pageSourceUnavailable={showThirdPartyPluginEntries && pageDirectory?.status === 'unavailable'}
+        activePageRef={
+          showThirdPartyPluginEntries && state.drawer === 'pluginPage'
+            ? state.pluginPage?.entry.ref
+            : undefined
+        }
+        onPluginPage={(entry) => store.openPluginPage(entry)}
         onPlugins={openPlugins}
         onAutomations={() => store.setDrawer('schedules')}
         browseWorkspaces={store.workspaceBrowser}
@@ -982,6 +1007,9 @@ const useAppControllerImpl = () => {
     [
       store,
       openPlugins,
+      pageDirectory,
+      showThirdPartyPluginEntries,
+      state.pluginPage?.entry.ref,
       timelineOnOpenLink,
       state.accountProfileDetails?.accountScopeRevision,
       deletionCheckKey,
@@ -1221,6 +1249,8 @@ const useAppControllerImpl = () => {
     subagentReadOnlyReason,
     t,
     themePreference,
+    showThirdPartyPluginEntries,
+    setShowThirdPartyPluginEntries,
     timelineOnBranch,
     timelineOnFeedback,
     timelineOnFeedbackPrepare,

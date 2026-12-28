@@ -4,6 +4,8 @@ export interface DraftTarget {
   readonly kind: 'folder' | 'managed' | 'workspace'
   readonly preferred: boolean
 }
+import type { OpenPage, PageStatus, PageSender } from '../../features/plugin-pages/sandbox.js'
+import type { SidebarPage as PageEntry } from '../../features/plugin-pages/sandbox.js'
 import type { MovetoOutcome } from '../client-commands.js'
 import type {
   FeatureHostEvent,
@@ -236,6 +238,10 @@ export interface AppState extends SessionModelDirectoryState {
   readonly permissionPresets: readonly string[]
   readonly newSessionPermissionPresets?: readonly string[]
   readonly commands: readonly DynamicCommand[]
+  readonly pageDirectory?:
+    | { generation: string; entries: readonly PageEntry[]; status?: 'probing' | 'unavailable' | 'complete' }
+    | undefined
+  readonly pluginPage?: OpenPage | undefined
   readonly pluginInventoryRevision: number
   readonly pluginInstallProgress: PluginInstallProgressView | undefined
   readonly pluginInstallOperation: PluginInstallRecoveryState | undefined
@@ -286,7 +292,7 @@ export interface AppState extends SessionModelDirectoryState {
   readonly questions: readonly UserQuestion[]
   /** Host-side `ui-conversation.busyEnter` preference driving the composer. */
   readonly busyEnter: RunningInputMode
-  readonly drawer: 'sessions' | 'jobs' | 'subagents' | 'settings' | 'schedules' | undefined
+  readonly drawer: 'sessions' | 'jobs' | 'subagents' | 'settings' | 'schedules' | 'pluginPage' | undefined
   /** Host-assigned surface identity; undefined until `ui.surface.assigned` arrives. */
   readonly surface?: SurfaceAssignment | undefined
   /** Editor-area chat tabs the Host currently holds. */
@@ -583,6 +589,14 @@ export interface AppActions {
   removePreset(presetId: string): Promise<void>
   /** Open a preset directory natively, or reveal its path. */
   openPresetDocument(presetId: string): Promise<AgentPresetLocation | undefined>
+  readonly sendPage: PageSender
+  setPageDirectory(
+    generation: string,
+    entries: readonly PageEntry[],
+    status?: 'probing' | 'unavailable' | 'complete',
+  ): void
+  openPluginPage(entry: PageEntry): void
+  updatePluginPage(view: string, status: PageStatus): void
   /** Read the host's read-only plugin inventory; no mutation path exists. */
   loadPluginInventory(): Promise<PluginInventorySnapshot | undefined>
   /** Install once, retaining the same DSH request id when its reply is uncertain. */

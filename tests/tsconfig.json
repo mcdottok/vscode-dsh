@@ -16,6 +16,11 @@
   },
   "include": [
     "**/*.ts",
+    "../apps/webview/src/features/plugin-pages/compat.ts",
+    "../apps/webview/src/features/plugin-pages/bootstrap.ts",
+    "../apps/webview/src/features/plugin-pages/sandbox.ts",
+    "../apps/webview/src/features/plugin-pages/frame-theme.ts",
+    "../apps/webview/src/app/store/ids.ts",
     "../packages/domain/src/**/*.ts",
     "../packages/application/src/**/*.ts",
     "../packages/dsh-adapter/src/**/*.ts",

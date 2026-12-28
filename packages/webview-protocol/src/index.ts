@@ -1,4 +1,5 @@
 export * from './messages.js'
+export * from './plugin-pages.js'
 export * from './schemas.js'
 export { surfaceDraftSchema, surfaceMovePayloadSchema, type SurfaceDraft } from './request-surface-schemas.js'
 export * from './feature-schemas.js'
