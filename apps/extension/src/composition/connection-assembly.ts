@@ -973,8 +973,15 @@ export function createConnectionLifecycle(deps: ConnectionLifecycleDependencies)
           ? undefined
           : await deps.desktopPairing.keyFor?.(previous.connection.serverUrl)
       assertCurrent()
-      const found = await deps.discoverAutomaticDesktop?.(signal, previousKey)
+      let found = await deps.discoverAutomaticDesktop?.(signal, previousKey)
       assertCurrent()
+      if (!found && previousKey !== undefined) {
+        // A Desktop upgrade can rotate its local pairing key while the saved address stays put.
+        // Unpinned lookup is limited to this recovery attempt and succeeds only for one verified
+        // live registration; the normal resolver still rejects a key mismatch or ambiguity.
+        found = await deps.discoverAutomaticDesktop?.(signal)
+        assertCurrent()
+      }
       if (!found) return false
       configuringTransport = true
       try {

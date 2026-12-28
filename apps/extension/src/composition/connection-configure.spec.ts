@@ -846,6 +846,97 @@ describe('connection.configure reconnect', () => {
     }
   })
 
+  it('recovers a saved Desktop address after DSH rotates its local pairing key', async () => {
+    vi.useFakeTimers()
+    try {
+      const oldOrigin = 'http://127.0.0.1:3167'
+      const freshOrigin = 'http://127.0.0.1:43120'
+      const oldKey = 'K'.repeat(43)
+      const freshKey = 'N'.repeat(43)
+      const fresh = {
+        url: freshOrigin + '/?token=fixture-rotated',
+        key: freshKey,
+        endpoint: { host: '127.0.0.1', port: 43120, baseUrl: freshOrigin },
+        runtimeVersion: '0.4.0-rc.1',
+      }
+      harness.configuration.connection = {
+        mode: 'custom',
+        serverUrl: oldOrigin,
+        runtimeVersion: '0.4.0-rc.1',
+      }
+      const f = automaticFixture()
+      await f.savePair(oldOrigin)
+      f.savePair.mockClear()
+      f.connect.mockRejectedValueOnce(
+        new AppError({
+          code: 'BACKEND_UNREACHABLE',
+          message: 'Old Desktop address unavailable',
+          retryable: true,
+        }),
+      )
+      f.discover.mockResolvedValueOnce(undefined).mockResolvedValueOnce(fresh)
+      const result = f.subject.connect()
+      await vi.advanceTimersByTimeAsync(750)
+      expect(await result).toEqual({ connected: true })
+      expect(f.discover.mock.calls[0]?.slice(1)).toEqual([oldKey])
+      expect(f.discover.mock.calls[1]).toHaveLength(1)
+      expect(f.authorizePaired).toHaveBeenCalledWith(
+        fresh.endpoint,
+        'fixture-rotated',
+        expect.any(AbortSignal),
+      )
+      expect(f.savePair).toHaveBeenCalledTimes(1)
+      expect(f.savePair).toHaveBeenCalledWith(freshOrigin, { version: 1, key: freshKey })
+      expect(harness.configuration.connection).toMatchObject({
+        mode: 'custom',
+        serverUrl: freshOrigin,
+        runtimeVersion: '',
+      })
+      expect(f.global.get('dsh.desktop.automaticOrigin.v1')).toBe(freshOrigin)
+      expect(f.workspace.get('dsh.desktop.lastEndpoint')).toBe(freshOrigin)
+      expect(f.connect).toHaveBeenCalledTimes(2)
+      expect(f.connect.mock.calls[1]?.[0]).toMatchObject({ endpoint: fresh.endpoint, mode: 'custom' })
+      expect(f.recovery.mock.calls).toEqual([[true], [false]])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not enroll another Desktop when key-independent recovery finds no unique live registration', async () => {
+    vi.useFakeTimers()
+    try {
+      const oldOrigin = 'http://127.0.0.1:3167'
+      harness.configuration.connection = {
+        mode: 'custom',
+        serverUrl: oldOrigin,
+        runtimeVersion: '0.4.0-rc.1',
+      }
+      const f = automaticFixture()
+      await f.savePair(oldOrigin)
+      f.savePair.mockClear()
+      f.connect.mockRejectedValue(
+        new AppError({ code: 'BACKEND_UNREACHABLE', message: 'Desktop unavailable', retryable: true }),
+      )
+      f.discover.mockResolvedValue(undefined)
+      const result = f.subject.connect()
+      const failure = expect(result).rejects.toMatchObject({ code: 'BACKEND_UNREACHABLE' })
+      await vi.advanceTimersByTimeAsync(750)
+      await failure
+      expect(f.discover).toHaveBeenCalledTimes(2)
+      expect(f.discover.mock.calls[0]?.slice(1)).toEqual(['K'.repeat(43)])
+      expect(f.discover.mock.calls[1]).toHaveLength(1)
+      expect(f.authorizePaired).not.toHaveBeenCalled()
+      expect(f.authorize).not.toHaveBeenCalled()
+      expect(f.savePair).not.toHaveBeenCalled()
+      expect(harness.configuration.connection).toMatchObject({ mode: 'custom', serverUrl: oldOrigin })
+      expect(f.global.get('dsh.desktop.automaticOrigin.v1')).toBeUndefined()
+      expect(f.workspace.get('dsh.desktop.lastEndpoint')).toBeUndefined()
+      expect(f.connect).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it.each(['open', 'retry'] as const)(
     'reports an unavailable saved Desktop after one retry on %s',
     async (trigger) => {
