@@ -270,7 +270,9 @@ Session V4 版本探测从支持账号的适配器发布 `account-lifecycle` 能
 
 ### 插件 Web 客户端与路由归属
 
-PG-02 核对 [dsh-v0.3.0-rc.5](https://github.com/deepseek-ai/deepseek-harness/tree/42235f1263a2e7bd2e07617d27f498dcbb77a261)。以下能力仅适用于提供相应服务的实例。
+PG-02 以 [dsh-v0.3.0-rc.5](https://github.com/deepseek-ai/deepseek-harness/tree/42235f1263a2e7bd2e07617d27f498dcbb77a261) 为最低兼容基线，并核对 `0.4.0-rc.1` 发布包的客户端模块图、`pluginEvents/follow` 与 `WebServer` 注册、匹配及资源读取形状。以下能力仅适用于提供相应服务的实例。
+
+插件页面的运行时门禁使用共享的 SemVer 2.0.0 比较器判定 `release.version`：合法、无前导零且不低于 `0.3.0-rc.5` 的版本（忽略 build metadata）才允许进入既有模块、修订、活动实例及路由归属校验，拒绝更低版本、缺失、未知或非法版本。基线及以上版本不再逐一列入运行时白名单；`0.4.0-rc.1` 形状核对只证明已消费接口仍兼容，后续版本仍按 best-effort 探测，形状不符或权限校验失败即拒绝，不承诺未知协议继续可用。这套自动行为测试不代表真实受管 DSH 页面已完成现场验收；Desktop 连接插件可安装的版本范围另以其 `engines.dsh` 为准。
 
 - `pluginInventory/list` 提供 Loader 条目、启用状态、fiber 阶段及可选展示元数据。客户端目录另见 `packages/client/hmr/src/plugin-events.ts` 的 `pluginEvents/follow`。认证流的首帧为 `baseline`，后续 `graph` 整体替换目录，`rebuilt` 使指定模块失效。流结束、断线和换代也应撤销旧引用。
 - `packages/client/modules/src/index.ts` 的 `graphFor` 按 Peer 产生 Web 模块图。条目包含包名、相对单模块引用和修订号，可能包含配置。仅同名的已启用活动条目可作为候选，无法唯一关联时应隐藏。此版本的单模块引用为 `plugins/??<包名>/client.js&rev=<修订号>`。修订号来自文件元数据，仅用于失效。模块图不能证明存在独立的 `main` 页面，也不能证明 HTTP 权限。

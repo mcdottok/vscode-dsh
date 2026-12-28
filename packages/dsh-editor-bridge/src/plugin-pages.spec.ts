@@ -64,6 +64,7 @@ interface HarnessGateway {
   invokePrepared(invocation: unknown): Promise<unknown>
 }
 interface Harness {
+  graph: { release: { version: string } }
   loaderEntry: { disabled: boolean }
   gateway: HarnessGateway
   routes: RouteLike[]
@@ -132,7 +133,7 @@ function json(response: { body: Buffer }): Record<string, unknown> {
   return JSON.parse(response.body.toString('utf8')) as Record<string, unknown>
 }
 
-function harness(options: { ttlMs?: number } = {}): Harness {
+function harness(options: { ttlMs?: number; version?: string } = {}): Harness {
   let clock = 1000
   const ttlMs = options.ttlMs ?? 5000
   const service: Record<string, unknown> = {}
@@ -144,7 +145,7 @@ function harness(options: { ttlMs?: number } = {}): Harness {
     fiber: { uid, state: 2 as number, provisions: [provision] },
   }
   const graph = {
-    release: { version: '0.3.0-rc.5' },
+    release: { version: options.version ?? '0.3.0-rc.5' },
     entries: [{ id: moduleName, rev: revision }],
     graphFor(_owner: undefined) {
       return graph
@@ -391,6 +392,75 @@ function harness(options: { ttlMs?: number } = {}): Harness {
 }
 
 describe('embedded plugin page bridge', () => {
+  it.each([
+    ['missing release', undefined],
+    ['missing version', {}],
+    ['unknown', { version: 'unknown' }],
+    ['empty', { version: '' }],
+    ['older rc.4', { version: '0.3.0-rc.4' }],
+    ['older beta', { version: '0.3.0-beta.99' }],
+    ['malformed prerelease', { version: '0.4.0-rc.01' }],
+  ] as const)('leaves unrelated host observers untouched for %s', (_label, release) => {
+    let listeners = 0
+    let injections = 0
+    const ctx = {
+      get: (name: string) =>
+        name === 'clientModules' ? { graphFor: () => ({ release, entries: [] }) } : undefined,
+      on: () => {
+        listeners += 1
+        return () => undefined
+      },
+      inject: () => {
+        injections += 1
+      },
+    }
+    observePluginPages(ctx as unknown as Context)
+    expect(listeners).toBe(0)
+    expect(injections).toBe(0)
+  })
+
+  it.each([
+    '0.3.0-rc.5',
+    '0.3.0-rc.6',
+    '0.3.0',
+    '0.4.0-alpha.1',
+    '0.4.0-rc.1',
+    '0.4.0-rc.1+sha.abc',
+    '0.4.0-rc.2',
+    '0.4.0',
+    '0.4.1',
+    '1.0.0',
+  ])('protects active page routes on compatible graph %s and rechecks when it changes', async (version) => {
+    const h = harness({ version })
+    h.publish({
+      kind: 'exact',
+      path: '/activity',
+      handler(_req, res) {
+        res.writeHead(200)
+        res.end('{}')
+      },
+    })
+    expect(await h.receipt()).toMatch(uuidPattern)
+    h.graph.release.version = '0.3.0-rc.4'
+    const response = await h.call({ 'x-dsh-path': '/activity' })
+    expect(response.status).toBe(403)
+    expect(response.body.length).toBe(0)
+  })
+
+  it('issues timed grants and journals confirmed SRC writes for a compatible rc.1 graph', async () => {
+    const h = harness({ version: '0.4.0-rc.1' })
+    const listed = await h.list()
+    expect(typeof listed.grant).toBe('string')
+    if (typeof listed.grant !== 'string') throw new Error('missing grant')
+    const created = await h.write(
+      ownerInstance,
+      { operation: 'create', fields: { title: 'Two' } },
+      listed.grant,
+    )
+    expect(created.status).toBe(200)
+    expect(json(created)).toEqual({ value: { id: 'note-2', title: 'Two' } })
+    expect(h.state.dispatches).toBe(2)
+  })
   it('keeps the receipt on the bridge, isolates handler headers and projects sensitive GET fields', async () => {
     const h = harness()
     let observed: IncomingMessage['headers'] | undefined

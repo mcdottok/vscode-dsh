@@ -19,6 +19,7 @@ import {
   type ModsBandRepository,
   type InspectorDevtoolsRepository,
   type EditorBridgeRepository,
+  supportsPluginPagesVersion,
 } from '@dsh-vscode/domain'
 
 import { DshVersionAdapterBase, type VersionAdapterIdentity } from '../../adapter-base.js'
@@ -31,6 +32,7 @@ import {
 import { withBestEffortAdapterCapabilities, withExactAdapterCapabilities } from '../../compatibility.js'
 import type { Rc6AdapterOptions } from '../rc6/adapter.js'
 import type { ExportFileSystem } from '../../repositories/export-repository.js'
+import { Rc305PluginPages } from '../rc305/plugin-pages.js'
 import { Rc6CommandRepository, type CommandAttachmentWire } from '../../repositories/command-repository.js'
 import { Rc6CredentialRepository } from '../../repositories/credential-repository.js'
 import { Rc6ExportRepository } from '../../repositories/export-repository.js'
@@ -263,9 +265,11 @@ export class Alpha1VersionAdapter extends DshVersionAdapterBase {
     const schedules = this.createScheduleRepository(transport)
     const plugins = this.createPluginRepository(transport)
     const pluginBundles = this.createPluginBundleRepository(transport)
-    const pluginPages = this.createPluginPages(transport, backend.endpoint, plugins, pluginBundles, () =>
-      eventsHolder.value?.publish({ type: 'remote.event', name: 'plugin-manager/changed', args: [] }),
-    )
+    const pluginPages = supportsPluginPagesVersion(backend.capabilities.dshVersion)
+      ? this.createPluginPages(transport, backend.endpoint, plugins, pluginBundles, () =>
+          eventsHolder.value?.publish({ type: 'remote.event', name: 'plugin-manager/changed', args: [] }),
+        )
+      : undefined
     const account = this.createAccountLifecycleRepository(transport)
     const userQuestions = this.createUserQuestionRepository(transport)
     const modsBand = this.createModsBandRepository(transport)
@@ -345,13 +349,19 @@ export class Alpha1VersionAdapter extends DshVersionAdapterBase {
   }
 
   protected createPluginPages(
-    _transport: AlphaLoopbackApiClient,
-    _endpoint: BackendEndpoint,
-    _plugins: PluginRepository,
-    _bundles: PluginBundleRepository | undefined,
-    _invalidate: () => void,
+    transport: AlphaLoopbackApiClient,
+    endpoint: BackendEndpoint,
+    plugins: PluginRepository,
+    bundles: PluginBundleRepository | undefined,
+    invalidate: () => void,
   ): DshBackend['pluginPages'] {
-    return undefined
+    return new Rc305PluginPages(
+      this.createTransportOptions(endpoint),
+      (signal) => transport.openRemoteStream('pluginEvents/follow', {}, signal),
+      (signal) => plugins.inventory(signal),
+      invalidate,
+      bundles,
+    )
   }
 
   /** Optional plugin methods are probed independently of the native DSH API family. */

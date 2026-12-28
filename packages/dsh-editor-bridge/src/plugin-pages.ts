@@ -4,6 +4,7 @@ import {
   isPageCollection,
   isPageRead,
   isPluginPageOperationId,
+  supportsPluginPagesVersion,
   type CollectionOperation,
   type PluginPageFailureCode,
 } from '@dsh-vscode/domain'
@@ -284,7 +285,7 @@ function activeUid(ctx: Context, name: unknown, revision: unknown): number | und
   )
     return undefined
   const current = (graph as Graph).graphFor(undefined)
-  if (current.release?.version !== '0.3.0-rc.5') return undefined
+  if (!supportsPluginPagesVersion(current.release?.version)) return undefined
   const modules = current.entries.filter((m) => m.id === name)
   const entries = [...(loader as Loader).entries()].filter((item) => item.options.name === name)
   const entry = entries[0]
@@ -796,7 +797,7 @@ export function observePluginPages(ctx: Context, options: PluginPageBridgeOption
   const modules = ctx.get('clientModules', false) as Graph | undefined
   if (
     typeof modules?.graphFor !== 'function' ||
-    modules.graphFor(undefined).release?.version !== '0.3.0-rc.5'
+    !supportsPluginPagesVersion(modules.graphFor(undefined).release?.version)
   )
     return
   const now = options.now ?? Date.now

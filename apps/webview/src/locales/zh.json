@@ -1192,7 +1192,7 @@
   "settings.codingTools.label": "代码工作工具",
   "settings.codingTools.hint": "显示用于调试和排查问题的工具与信息。",
   "settings.extensionPreferences": "界面设置",
-  "settings.pluginSettings": "插件设置",
+  "settings.pluginSettings": "拓展偏好设置",
   "settings.showThirdPartyPluginEntries.label": "显示第三方插件入口",
   "settings.showThirdPartyPluginEntries.hint": "在侧边栏展示第三方插件入口，并提供独立界面（目前仅支持部分插件且部分功能受限）。",
   "settings.sessionFilter.label": "会话过滤",

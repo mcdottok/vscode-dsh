@@ -28,6 +28,25 @@ describe('optional page graph', () => {
     ])
       expect(pageModules({ ...graph, entries })).toEqual([])
   })
+  it.each([
+    '0.3.0-rc.5',
+    '0.3.0-rc.6',
+    '0.3.0',
+    '0.4.0-alpha.1',
+    '0.4.0-rc.1',
+    '0.4.0-rc.1+local',
+    '0.4.0-rc.2',
+    '0.4.1',
+    '1.0.0',
+  ])('accepts the verified graph shape from the rc.5 baseline onward: %s', (version) => {
+    expect(pageModules({ ...graph, release: { version } })[0]?.moduleName).toBe(row.id)
+  })
+  it.each(['unknown', '0.3.0-rc.4', '0.3.0-beta.99', '0.2.9', '0.4.0-rc.01', '', undefined, null])(
+    'refuses the graph when its release is older, malformed or unknown: %j',
+    (version) => {
+      expect(() => pageModules({ ...graph, release: { version } })).toThrow()
+    },
+  )
   it('discovers layout, slot and plugin settings contributors with valid dependency lists', () => {
     for (const dep of ['ui-layout', 'ui-slots', 'ui-plugin-manager']) {
       const entries = [{ ...row, inject: ['@deepseek-ai/dsh-client-' + dep] }]

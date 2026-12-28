@@ -314,7 +314,7 @@ describe('SettingsDrawer', () => {
         true,
       ),
     )
-    const pluginSettings = screen.getByRole('region', { name: 'Plugin settings' })
+    const pluginSettings = screen.getByRole('region', { name: 'Extension preferences' })
     expect(
       within(pluginSettings).getByRole('switch', { name: 'Show third-party plugin entries' }),
     ).toBeDefined()
@@ -324,7 +324,7 @@ describe('SettingsDrawer', () => {
   it('shows the local third-party plugin entry preference and reports both changes', async () => {
     const onShowThirdPartyPluginEntriesChange = vi.fn()
     const view = renderDrawer({ onShowThirdPartyPluginEntriesChange })
-    const pluginSettings = await screen.findByRole('region', { name: 'Plugin settings' })
+    const pluginSettings = await screen.findByRole('region', { name: 'Extension preferences' })
     expect(
       within(pluginSettings).getByText(
         'Show third-party plugin entries in the sidebar and provide an independent interface (currently only some plugins are supported, and some features are limited).',
@@ -346,7 +346,7 @@ describe('SettingsDrawer', () => {
   it('localizes the third-party plugin entry name and description in Chinese', async () => {
     window.localStorage.setItem('dsh-webview-locale', 'zh')
     renderDrawer({ locale: 'zh', connected: false }, true)
-    const pluginSettings = await screen.findByRole('region', { name: '插件设置' })
+    const pluginSettings = await screen.findByRole('region', { name: '拓展偏好设置' })
     expect(within(pluginSettings).getByRole('switch', { name: '显示第三方插件入口' })).toBeDefined()
     expect(
       within(pluginSettings).getByText(
@@ -840,7 +840,7 @@ describe('SettingsDrawer', () => {
     expect(within(panel).queryByRole('region', { name: 'Editor integration' })).toBeNull()
     const about = within(panel).getByRole('region', { name: 'About' })
     const interfaceSettings = within(panel).getByRole('region', { name: 'Interface settings' })
-    const pluginSettings = within(panel).getByRole('region', { name: 'Plugin settings' })
+    const pluginSettings = within(panel).getByRole('region', { name: 'Extension preferences' })
     const preferences = within(panel).getByRole('region', { name: 'DSH preferences' })
     const position = (element: Element): number => Array.from(panel.children).indexOf(element)
 

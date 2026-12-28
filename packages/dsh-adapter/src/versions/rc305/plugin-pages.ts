@@ -14,6 +14,7 @@ import {
   isPluginPageOperationId,
   pluginLocalizedText,
   pluginPageSourceBytes,
+  supportsPluginPagesVersion,
   type PluginPageCall,
   type PluginPageCandidate,
   type PluginPageRepository,
@@ -44,7 +45,7 @@ export function pageModules(graph: unknown): ClientModule[] {
   if (
     !record(graph) ||
     !record(graph.release) ||
-    graph.release.version !== '0.3.0-rc.5' ||
+    !supportsPluginPagesVersion(graph.release.version) ||
     !Array.isArray(graph.entries) ||
     graph.entries.length > 4096
   )
