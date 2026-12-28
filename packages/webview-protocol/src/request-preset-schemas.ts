@@ -1,7 +1,9 @@
 import { z } from 'zod'
 import { id, requestBase } from './request-common.js'
 
+import { pluginPageRequests } from './plugin-pages.js'
 export const presetRequestSchemas = [
+  ...pluginPageRequests,
   z.object({ type: z.literal('plugin.inventory'), ...requestBase }).strict(),
   z.object({ type: z.literal('preset.list'), ...requestBase }).strict(),
   z

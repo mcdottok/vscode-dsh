@@ -4,7 +4,9 @@ import { version as osVersion } from 'node:os'
 import { sessionTargets } from './session-targets.js'
 import { SidebarHandoff } from './sidebar-handoff.js'
 import { hasPendingWorkspaceHandoff, workspaceBrowser, workspaceMenuAction } from './workspace-browser.js'
-import { AppError } from '@dsh-vscode/domain'
+import { AppError, PluginPageError } from '@dsh-vscode/domain'
+import { PluginPages } from '@dsh-vscode/application'
+import { pageResponse, pageSourceResponse } from '@dsh-vscode/webview-protocol'
 import type { WebviewRequest } from '@dsh-vscode/webview-protocol'
 import * as vscode from 'vscode'
 import { openSkillDocument, publicSkills } from '../backend/skill-documents.js'
@@ -17,6 +19,7 @@ import { WebviewMessageRouter } from '../view/message-router.js'
 import { publicWorkspaceSummary } from '../view/public-value.js'
 import { normalizeOptionalProviderApiKey, requestProviderSecret } from '../vscode/credential-input.js'
 import { createAttachmentRequestHandler, isAttachmentRequest } from './attachment-request-handler.js'
+import { confirmPluginPageWrite } from './plugin-page-confirmation.js'
 import { CustomProviderRequests } from './custom-provider-requests.js'
 import {
   publicValue as projectPublicValue,
@@ -332,6 +335,10 @@ export function createRequestGateway(deps: RequestGatewayDependencies): RequestG
     )
   }
 
+  const pluginPages = new PluginPages(
+    () => backendService.requireBackend().pluginPages,
+    confirmPluginPageWrite,
+  )
   let openingConnection: { readonly abort: AbortController; readonly promise: Promise<unknown> } | undefined
   const handleRequest = async (
     request: WebviewRequest,
@@ -953,6 +960,46 @@ export function createRequestGateway(deps: RequestGatewayDependencies): RequestG
       attachmentTokens.release(request.payload.attachments ?? [])
       return publicValue(result)
     }
+    if (
+      request.type === 'plugin.page.list' ||
+      request.type === 'plugin.page.source' ||
+      request.type === 'plugin.page.call' ||
+      request.type === 'plugin.page.close'
+    ) {
+      if (!surfaceId) return { kind: 'unavailable' }
+      try {
+        switch (request.type) {
+          case 'plugin.page.list':
+            return pageResponse.parse({
+              kind: 'list',
+              entries: await pluginPages.list(request.payload.locale, signal),
+            })
+          case 'plugin.page.source':
+            return pageSourceResponse(
+              await pluginPages.source(surfaceId, request.payload.ref, request.payload.view, signal),
+            )
+          case 'plugin.page.call':
+            return pageResponse.parse({
+              kind: 'data',
+              json: await pluginPages.invoke(
+                surfaceId,
+                request.payload.view,
+                request.payload.seq,
+                request.payload.call,
+                signal,
+              ),
+            })
+          case 'plugin.page.close':
+            pluginPages.close(surfaceId, request.payload.view)
+            return { kind: 'closed' }
+        }
+      } catch (error) {
+        // Third-party exceptions, endpoint information and payloads are never diagnostic strings.
+        return error instanceof PluginPageError
+          ? pageResponse.parse({ kind: 'error', code: error.code })
+          : { kind: 'unavailable' }
+      }
+    }
     if (request.type === 'plugin.inventory')
       return publicValue(await advancedUseCases.pluginInventory(signal))
     if (request.type === 'preset.list') return publicValue(await advancedUseCases.listPresets(signal))
@@ -1011,6 +1058,7 @@ export function createRequestGateway(deps: RequestGatewayDependencies): RequestG
     editorContextProvider.dispose()
   }
   const onSurfaceWorkCancelled = (disposedSurfaceId: string): void => {
+    pluginPages.close(disposedSurfaceId)
     sidebarHandoff.cancel(disposedSurfaceId)
     customProviders.clearSurface(disposedSurfaceId)
     deps.transcript.remove(disposedSurfaceId)

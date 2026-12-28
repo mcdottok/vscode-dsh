@@ -36,7 +36,11 @@ vi.mock('./features/chat/Timeline.js', () => ({
 }))
 
 import { App } from './App.js'
-import { CONVERSATION_FONT_SIZE_STORAGE_KEY, THEME_PREFERENCE_STORAGE_KEY } from './app/ui-preferences.js'
+import {
+  CONVERSATION_FONT_SIZE_STORAGE_KEY,
+  SHOW_THIRD_PARTY_PLUGIN_ENTRIES_STORAGE_KEY,
+  THEME_PREFERENCE_STORAGE_KEY,
+} from './app/ui-preferences.js'
 import { I18nProvider, LOCALE_EXPLICIT_STORAGE_KEY, LOCALE_STORAGE_KEY, useI18n } from './i18n.js'
 
 function connectedState(activeSession: boolean): AppState {
@@ -408,6 +412,10 @@ function storeFor(state: AppState): AppStore {
     copyPreset: vi.fn().mockResolvedValue(undefined),
     removePreset: vi.fn().mockResolvedValue(undefined),
     openPresetDocument: vi.fn().mockResolvedValue(undefined),
+    sendPage: vi.fn().mockResolvedValue({ kind: 'list', entries: [] }),
+    setPageDirectory: vi.fn(),
+    openPluginPage: vi.fn(),
+    updatePluginPage: vi.fn(),
     loadPluginInventory: vi.fn().mockResolvedValue(undefined),
     startPluginInstall: vi.fn().mockResolvedValue(undefined),
     cancelPluginInstall: vi.fn().mockResolvedValue(undefined),
@@ -458,6 +466,39 @@ function renderWithMutableState(initialState: AppState): {
     updateState: (state) => {
       currentState = state
       view.rerender(<App />)
+    },
+  }
+}
+
+function renderWithPluginSidebar(initialState: AppState): {
+  readonly sendPage: AppStore['sendPage'] & ReturnType<typeof vi.fn>
+  readonly setDrawer: AppStore['setDrawer'] & ReturnType<typeof vi.fn>
+  readonly updateState: (update: (current: AppState) => AppState) => void
+} {
+  let state = initialState
+  const listeners = new Set<() => void>()
+  const sendPage = vi.fn<AppStore['sendPage']>().mockResolvedValue({ kind: 'list', entries: [] })
+  const setDrawer = vi.fn<AppStore['setDrawer']>((drawer) => {
+    state = { ...state, drawer }
+    for (const listener of listeners) listener()
+  })
+  currentStore = {
+    ...storeFor(state),
+    getState: () => state,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    setDrawer,
+    sendPage,
+  }
+  render(<App />)
+  return {
+    sendPage,
+    setDrawer,
+    updateState: (update) => {
+      state = update(state)
+      for (const listener of listeners) listener()
     },
   }
 }
@@ -1309,6 +1350,104 @@ describe('App connected rendering', () => {
     expect(conversation?.getAttribute('data-conversation-font-size-px')).toBe('12')
     expect(conversation?.style.fontSize).toBe('12px')
     expect(window.localStorage.getItem(CONVERSATION_FONT_SIZE_STORAGE_KEY)).toBe('12')
+  })
+
+  it('defaults to showing third-party plugin entries and persists toggling the preference from General settings', async () => {
+    currentStore = storeFor({ ...connectedState(true), drawer: 'settings' })
+    render(<App />)
+
+    const toggle = await screen.findByRole(
+      'switch',
+      { name: 'Show third-party plugin entries' },
+      { timeout: 5_000 },
+    )
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    expect(window.localStorage.getItem(SHOW_THIRD_PARTY_PLUGIN_ENTRIES_STORAGE_KEY)).toBeNull()
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    expect(window.localStorage.getItem(SHOW_THIRD_PARTY_PLUGIN_ENTRIES_STORAGE_KEY)).toBe('false')
+
+    cleanup()
+    currentStore = storeFor({ ...connectedState(true), drawer: 'settings' })
+    render(<App />)
+    const restored = await screen.findByRole(
+      'switch',
+      { name: 'Show third-party plugin entries' },
+      { timeout: 5_000 },
+    )
+    expect(restored.getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(restored)
+    expect(restored.getAttribute('aria-checked')).toBe('true')
+    expect(window.localStorage.getItem(SHOW_THIRD_PARTY_PLUGIN_ENTRIES_STORAGE_KEY)).toBe('true')
+  })
+
+  it('shows registered third-party plugin entries in the docked sidebar by default and discovers them while enabled', async () => {
+    const view = renderWithPluginSidebar(connectedState(true))
+    const toolbar = screen.getByRole('toolbar', { name: 'DSH toolbar' })
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'Open sessions' }))
+
+    await waitFor(() => expect(view.setDrawer).toHaveBeenCalledWith('sessions'))
+    const navigation = await screen.findByRole('navigation', { name: 'Sessions' })
+    expect(within(navigation).getByRole('button', { name: 'Plugins' })).toBeDefined()
+    expect(within(navigation).getByRole('button', { name: 'Automations' })).toBeDefined()
+    expect(within(navigation).queryByRole('group', { name: 'Plugin pages' })).toBeNull()
+    await waitFor(() => expect(view.sendPage).toHaveBeenCalledTimes(1))
+    expect(view.sendPage.mock.calls[0]?.[0]).toMatchObject({
+      type: 'plugin.page.list',
+      payload: { locale: 'en' },
+    })
+
+    const entry = { moduleName: '@example/notes', ref: 'fixture', title: 'Example Notes' }
+    act(() => {
+      view.updateState((current) => ({
+        ...current,
+        pageDirectory: { generation: '1-0-en', entries: [entry], status: 'complete' },
+      }))
+    })
+    const group = within(screen.getByRole('navigation', { name: 'Sessions' })).getByRole('group', {
+      name: 'Plugin pages',
+    })
+    expect(within(group).getByRole('button', { name: 'Example Notes' })).toBeDefined()
+    expect(view.sendPage).toHaveBeenCalledTimes(1)
+  })
+
+  it('hides registered third-party plugin entries, availability notices and discovery when the preference is off', async () => {
+    window.localStorage.setItem(SHOW_THIRD_PARTY_PLUGIN_ENTRIES_STORAGE_KEY, 'false')
+    const view = renderWithPluginSidebar(connectedState(true))
+    const toolbar = screen.getByRole('toolbar', { name: 'DSH toolbar' })
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'Open sessions' }))
+
+    await waitFor(() => expect(view.setDrawer).toHaveBeenCalledWith('sessions'))
+    const navigation = await screen.findByRole('navigation', { name: 'Sessions' })
+    expect(within(navigation).getByRole('button', { name: 'Plugins' })).toBeDefined()
+    expect(within(navigation).getByRole('button', { name: 'Automations' })).toBeDefined()
+    expect(within(navigation).queryByRole('group', { name: 'Plugin pages' })).toBeNull()
+    expect(view.sendPage).not.toHaveBeenCalled()
+
+    const entry = { moduleName: '@example/notes', ref: 'fixture', title: 'Example Notes' }
+    act(() => {
+      view.updateState((current) => ({
+        ...current,
+        pageDirectory: { generation: '1-0-en', entries: [entry], status: 'complete' },
+      }))
+    })
+    expect(
+      within(screen.getByRole('navigation', { name: 'Sessions' })).queryByRole('group', {
+        name: 'Plugin pages',
+      }),
+    ).toBeNull()
+
+    act(() => {
+      view.updateState((current) => ({
+        ...current,
+        pageDirectory: { generation: '1-0-en', entries: [], status: 'unavailable' },
+      }))
+    })
+    const updated = screen.getByRole('navigation', { name: 'Sessions' })
+    expect(within(updated).queryByText('Plugin page resources unavailable')).toBeNull()
+    expect(within(updated).getByRole('button', { name: 'Plugins' })).toBeDefined()
+    expect(within(updated).getByRole('button', { name: 'Automations' })).toBeDefined()
+    expect(view.sendPage).not.toHaveBeenCalled()
   })
 
   it('preserves local theme after Desktop settings load and persists local changes', async () => {

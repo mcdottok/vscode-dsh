@@ -268,6 +268,43 @@ DSH `0.2.2-rc.5` 的 [`account/getBalance` Remote 方法](https://github.com/dee
 
 Session V4 版本探测从支持账号的适配器发布 `account-lifecycle` 能力。自 [DSH `0.2.2-rc.2`](https://github.com/deepseek-ai/deepseek-harness/blob/ddac96760b6edf8fa0fe17cbdcf0b512f4c12b2c/packages/credentials/deepseek-account/src/index.ts) 起，`account/watch` 返回带 `type` 和 `state` 的更新。凭据变更时扩展作废旧的余额快照和在途结果，再读取已打开的账号详情。该版本移除了旧的奖励通知读取与确认方法，扩展在此版本家族将旧通知入口视作不可用，奖励钱包仍从 `getBalance` 读取。
 
+### 插件 Web 客户端与路由归属
+
+PG-02 核对 [dsh-v0.3.0-rc.5](https://github.com/deepseek-ai/deepseek-harness/tree/42235f1263a2e7bd2e07617d27f498dcbb77a261)。以下能力仅适用于提供相应服务的实例。
+
+- `pluginInventory/list` 提供 Loader 条目、启用状态、fiber 阶段及可选展示元数据。客户端目录另见 `packages/client/hmr/src/plugin-events.ts` 的 `pluginEvents/follow`。认证流的首帧为 `baseline`，后续 `graph` 整体替换目录，`rebuilt` 使指定模块失效。流结束、断线和换代也应撤销旧引用。
+- `packages/client/modules/src/index.ts` 的 `graphFor` 按 Peer 产生 Web 模块图。条目包含包名、相对单模块引用和修订号，可能包含配置。仅同名的已启用活动条目可作为候选，无法唯一关联时应隐藏。此版本的单模块引用为 `plugins/??<包名>/client.js&rev=<修订号>`。修订号来自文件元数据，仅用于失效。模块图不能证明存在独立的 `main` 页面，也不能证明 HTTP 权限。
+- `packages/host/webserver/src/index.ts` 中 `WebServer.register` 将原始路由对象写入 exact 或 prefix 表，没有绑定 Loader 身份。`match` 优先精确匹配，再取最长前缀。宽前缀内可能命中其他插件的路由。`readResource` 对 handler 返回 404，对非 GET/HEAD 请求返回 405。已连接的 API 通道也不保证提供 Web 资源和独立 handler。
+
+扩展仅在受信工作区的已认证 loopback Web 连接启用此适配。候选模块需声明布局、槽位或插件管理界面依赖，且为立即加载模块或能与已启用且条目身份一致的 bundle 对应。`packages/boot/plugin-manager/src/types.ts` 的 `BundleInfo.installed` 指 profile 声明了依赖。安装包内置的官方插件可由 `official` 和 `availability = installation` 确认来源，仍要求活动 Loader、实际模块和启用状态。目录最多取 32 个候选，打开侧栏时逐个在隔离环境运行登记和 `apply`，允许集合挂载后登记槽位，仅保留唯一的 `sidebar.panellist.id` 与 `main.key` 成对注册的条目。探测只允许登记和图标渲染。选择页面才挂载主组件并开通调用通道。
+
+**配套服务 v1** 使用以下实验约定，未验证其他版本。受管 Web 配套桥由可选的 `@dsh-vscode/editor-bridge` 随既有受管启动流程加载，受编辑器集成、自动配置与信任开关控制；Desktop 则由专用连接插件提供。扩展不修改外部实例。两套桥都必须在目标插件注册路由之前生效，已有注册不追溯授权。
+
+- Cordis 的 `internal/get` 在消费者作用域中提供 `webServer`。配套服务只记录成功的 `register` 操作，将原始路由对象、handler 和该作用域的 fiber uid 关联，释放时撤销。该版本 `WebServer.match` 是私有实现，依赖其返回实际注册对象的行为。
+- Host 只向固定 `/__vscode_dsh/plugin-page/v1` 发起桥请求，不直接访问插件声明的业务路径。两套桥都要求活跃 owner Peer、本机请求，并拒绝浏览器来源与 Fetch Metadata。预检与调用分别核对模块图修订、唯一活动 Loader 实例、最终精确或最长前缀匹配的对象和默认 required 认证。注册凭据只在 Host 与服务之间使用。实际调用使用已验证的 handler，不再按客户端路径发送一次新的 HTTP 请求。每次调用后再次核对活动实例、新解析的路由仍是同一原始注册对象及其 handler；Cordis 服务读取产生的新追踪代理不影响该身份比较。其他认证策略、未观察到的注册及权属冲突一律拒绝。
+- 仅允许有限长度的相对路径和 GET、POST。禁止重定向和转发客户端请求头，响应只接受成功的有界 JSON，不向页面回传插件设置的响应头。受管桥用合成的受限请求与响应流进入已验证的 handler：不向 handler 转发原始 Cookie、桥接凭据或请求头，仅提供本机 host、JSON 元数据、受管 API 标记和请求体；响应由桥重新发送状态、内容类型、长度与 `no-store`。单模块脚本总上限为 3 MiB（UTF-8），Desktop 配套通道需由 Host 显式发送 `X-Dsh-Page-Source: parts-v1`，旧请求仍限 1 MiB。Webview 协议保留原有 `source` 上限，长脚本用单个 `source.parts` 响应承载 2 至 3 段，每段最多 1,048,576 个 UTF-16 代码单元，重组后校验总字节数，整份计算 CSP 哈希。请求体 64 KiB，响应体 256 KiB，JSON 最大深度 16。扩展拒绝已知凭据字段与本机路径。插件后端仍是用户安装并信任的 Node 代码，扩展不能替它判断业务操作的后果。
+- 模块登记支持 React、JSX 运行时、React DOM，以及最小的槽位、布局、文案、服务查询、依赖注入和 effect 生命周期。侧栏图标依赖不可用时回退到目录图标或默认图标。隔离文档自带明暗主题表面、遮罩和文字变量。声明右侧文件编辑器的模块可只挂载独立页面，探测期间不启动兼容层定时器，不提供工作区文件或右栏会话权限。主 Webview 保持 `frame-src 'none'`，仅内联 sandboxed srcdoc 使用独立端口及精确脚本哈希。页面关闭、停用、更新、连接变化和资源超时均结束本代请求。浏览器不会为每个子文档保证独立渲染进程，不能承诺抢占同步死循环。
+
+**Desktop 专用连接** 由支持插件页面的 `dsh-vscode-connect` 提供相同的单模块引用和 v1 路由。旧版（含 0.1.18）仅转发 Remote API，插件目录可读但脚本请求返回 404。新版在专用通道的认证、启用开关和请求准入检查后，按当前 owner 的模块图和活动 Loader 身份验证单模块请求，通过 `webServer.readResource` 在同一实例读取。不会向原生 Web 端口发起第二次登录。连接插件在等待 `webServer` 等服务前订阅注册过程，避免同时依赖 `webServer` 的插件因清单顺序先行注册。请求时才按当前模块图核对版本和身份。接口只交给已观察到且重新验证过的路由，用受限的请求和响应流隔离 Cookie、原始连接及响应头。热加载连接插件前已有的注册无法追溯归属，需完整重启 DSH Desktop 或在 DSH 中重新启用目标插件。
+
+以下操作由受管 Web 配套桥与新版 Desktop 连接插件共同支持。受管桥已有自动行为测试，但不代表真实受管 DSH 安装已通过现场验收；旧版桥保持其原有只读行为。
+
+- `/api/<发布者>/<资源>/<操作>` 仅允许无查询的 GET。最终匹配必须是该插件注册的两段命名空间前缀，且显式要求认证。两套桥都按已验证前缀生成值为 1 的标记头，不转发页面提供的同名头。沙箱无法指定转发头，也无法借此调用 DSH 的通用 API。
+- `collection.list` 只读当前插件提供的一个集合。客户端必须声明同名 service 和 namespace 的无参直接列表。两套桥都使用当前 Loader fiber 的 `provisions`、Typert 的 `prepareInvocation` 与 `invokePrepared` 核对服务归属、SRC 描述符和实际接收者，只接受有界 JSON 数组。服务撤下、替换、断线或缺少实验接口时拒绝。旧版桥仅返回列表，按只读处理。
+- 集合读写协商由 Host 在列表请求中发送 `X-Dsh-Collection-Mode: edit-v2`；旧客户端继续使用 `edit-v1`，两套桥对旧客户端保留只读列表行为。两套桥都以 `resolveDescriptor` 确认同一服务的直接 SRC JSON 方法，仅接受 `create(input)`、`update(id, patch)`、`setPinned(id, pinned)`、`delete(id)` 的明确签名。禁止上下文、查找参数、别名与流。归属凭据在两套桥中均绑定活动服务、Loader 实例及修订，由 Host 按页面保管；`edit-v2` 列表另给出默认 300 秒有效的截止时间。有效列表可沿用同一凭据续期，写入不续期；过期或撤销后写入返回 `expired`，下一次列表轮换凭据。沙箱只获知可用操作，且还需客户端声明匹配；凭据与截止时间不下发 Webview。
+
+- `collection.write` 在同一固定路由使用 POST。只接受有界的普通文本、颜色和布尔展示字段，修改与删除仅限本页读取或创建的普通记录标识。禁止工作区、任务、定时配置和任意 RPC。Host 对写调用发送 UUID 操作标识：集合写由当前页面实例为同内容的不确定重试保留同一标识，普通 POST 默认在每次 Host 调用时生成标识。两套桥都按活动 Loader、路由或集合方法与归一化参数识别同一操作；同键在途请求共用一次执行，已有终态重放而不再次派发，不同内容复用标识返回冲突。进入任一桥写入闸门后的终态（含明确拒绝和不可靠结果）只在当前桥进程的内存中保留，默认 300 秒、最多 256 条；重启、过期或容量逐出后不再去重。新意图须使用新标识，两套桥与 Host 都不自动重试写入。
+
+- 扩展 Application 在调用适配器前强制确认：每个页面生命周期的首次非删除编辑经 VS Code 原生模态框批准后，对该页后续非删除编辑有效；删除逐次确认。拒绝返回 `declined` 且不派发，关闭、换页或授权失效撤销权限。页面控件本身不能代替该确认。回应区分 `validation`、`unsupported`、`conflict`、`expired`、`declined`、`unavailable` 与 `outcome-unknown`；只有能确认未生效的拒绝才归为确定错误，已派发后的超时、断线、异常状态、缺失或畸形结果归为 `outcome-unknown`。结果未知不证明写入失败或成功，应刷新核对，不盲目重放；同页对相同内容的不确定重试沿用操作标识，明确的校验、冲突或过期错误在重新尝试时使用新标识。
+
+- 当前页面还有活动的列表监听器、页面可见且未卸载时，Webview 在后台约每 2 秒重读集合列表与可用操作，不自动重试写入。后台刷新成功才替换可写操作快照，失败保留上次快照并继续下一轮；只有记录内容变化才通知监听器。本地成功仍立即通知当前页面的列表监听器。服务端撤回可写操作后，旧页在重新获权前不能继续写入。加载失败或读取受限时保留原有只读或受限提示。
+
+官方与第三方模块都必须通过真实槽位登记。需要先调用连接 RPC 读取配置的页面，以及依赖 `remoteAccess.whenAccess`、专用 store、组件注入和数据流的评审页面，无法通过现有独立页面契约确认，暂不显示入口。不能假设授权或转发通用 RPC。
+
+两套桥的 GET 与列表读取结果都在服务端移除凭据字段、账户配置及路径等私密信息，再执行有界 JSON 校验。同步页可显示脱敏状态，凭据配置请在 DSH 完成。首次读取全部失败时提供重试，已读到数据后的附加请求失败会返回受限结果并保留页面。
+
+Desktop 未连接支持插件页面的桥，或受管实例未启用配套桥时，能取得脚本的纯客户端页面仍可运行，需要后台的页面会显示受限提示。复杂服务、嵌入式组件、原生操作、外链、下载和长连接暂不支持。
+
 ### 已发送编辑器选区与文本附件预览
 
 扩展发送的文本附件沿用自身的 `Attached file: …` / `End of attached file: …` 成对包裹，不改变上游接口。新选区在正文内使用 `DSH editor selection v1` 元数据保存完整工作区相对路径及起止行列，不保存绝对路径或运行时身份；Adapter 校验路径和范围后恢复正文及导航链接。名称附带从 1 开始的行号范围，末尾位于下一行行首时不计入该行。普通消息不解析为附件，不从同名文件猜测来源。

@@ -3,6 +3,10 @@ import type { DshSettingsSnapshot } from './store.js'
 import {
   DSH_UI_SETTING_PATHS,
   CONVERSATION_FONT_SIZE_STORAGE_KEY,
+  DEFAULT_SHOW_THIRD_PARTY_PLUGIN_ENTRIES,
+  SHOW_THIRD_PARTY_PLUGIN_ENTRIES_STORAGE_KEY,
+  readShowThirdPartyPluginEntries,
+  rememberShowThirdPartyPluginEntries,
   readConversationFontSize,
   rememberConversationFontSize,
   legacyConversationFontSizePx,
@@ -219,6 +223,43 @@ describe('DSH UI preferences', () => {
     expect(
       withDshSettingValue(settingsSnapshot({ writable: false }), DSH_UI_SETTING_PATHS.codingTools, false),
     ).toBeUndefined()
+  })
+})
+
+describe('third-party plugin entries preference', () => {
+  it('defaults to showing entries and remembers both choices', () => {
+    const values = new Map<string, string>()
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        values.set(key, value)
+      },
+    }
+    expect(DEFAULT_SHOW_THIRD_PARTY_PLUGIN_ENTRIES).toBe(true)
+    expect(readShowThirdPartyPluginEntries(storage)).toBe(true)
+    rememberShowThirdPartyPluginEntries(false, storage)
+    expect(readShowThirdPartyPluginEntries(storage)).toBe(false)
+    expect(values.get(SHOW_THIRD_PARTY_PLUGIN_ENTRIES_STORAGE_KEY)).toBe('false')
+    rememberShowThirdPartyPluginEntries(true, storage)
+    expect(readShowThirdPartyPluginEntries(storage)).toBe(true)
+    expect(values.get(SHOW_THIRD_PARTY_PLUGIN_ENTRIES_STORAGE_KEY)).toBe('true')
+  })
+
+  it('only hides entries for the stored false value and tolerates unavailable storage', () => {
+    for (const value of [null, '', '0', 'FALSE', 'false ', 'true', 'invalid']) {
+      expect(readShowThirdPartyPluginEntries({ getItem: () => value, setItem: () => {} })).toBe(true)
+    }
+    expect(readShowThirdPartyPluginEntries(undefined)).toBe(true)
+    const storage = {
+      getItem: (): string => {
+        throw new Error('storage unavailable')
+      },
+      setItem: (): void => {
+        throw new Error('storage unavailable')
+      },
+    }
+    expect(readShowThirdPartyPluginEntries(storage)).toBe(true)
+    expect(() => rememberShowThirdPartyPluginEntries(false, storage)).not.toThrow()
   })
 })
 

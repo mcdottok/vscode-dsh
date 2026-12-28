@@ -1,3 +1,5 @@
+import { PageIcon } from '../plugin-pages/PluginPages.js'
+import type { SidebarPage as PageEntry } from '../plugin-pages/sandbox.js'
 import { object } from '../../app/store/unknown-record.js'
 import { formatDshError } from '../../app/friendly-error.js'
 import { useSessionOrganizer, type SessionAction } from './useSessionOrganizer.js'
@@ -87,6 +89,10 @@ export interface SessionDrawerProps {
   readonly presentation?: 'popover' | 'sidebar' | undefined
   /** Docks the focused sidebar alongside the conversation when viewport width allows. */
   readonly onPlugins?: () => void
+  readonly pageEntries?: readonly PageEntry[] | undefined
+  readonly pageSourceUnavailable?: boolean
+  readonly activePageRef?: string | undefined
+  readonly onPluginPage?: (entry: PageEntry) => void
   readonly onAutomations?: () => void
   readonly sidebarDocked?: boolean | undefined
   readonly sidebarTriggerRef?: RefObject<HTMLButtonElement | null> | undefined
@@ -1182,6 +1188,35 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
                   <Icon name="automation-clock" />
                   {t('automation.title')}
                 </button>
+                {props.pageSourceUnavailable ? (
+                  <span
+                    role="status"
+                    className="dsh-plugin-page-unavailable"
+                    title={t('pluginPages.sourceHelp')}
+                  >
+                    {t('pluginPages.sourceUnavailable')}
+                    <span className="dsh-sr-only">{t('pluginPages.sourceHelp')}</span>
+                  </span>
+                ) : props.pageEntries?.length && props.onPluginPage ? (
+                  <div className="dsh-plugin-page-links" role="group" aria-label={t('pluginPages.group')}>
+                    {props.pageEntries.map((entry) => {
+                      const title = entry.title || entry.moduleName
+                      return (
+                        <button
+                          key={entry.ref}
+                          type="button"
+                          title={title}
+                          aria-haspopup="dialog"
+                          aria-current={props.activePageRef === entry.ref ? 'page' : undefined}
+                          onClick={() => props.onPluginPage?.(entry)}
+                        >
+                          <PageIcon entry={entry} />
+                          <span>{title}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </header>

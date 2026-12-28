@@ -5,6 +5,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactElem
 import { motionScale } from './app/motion.js'
 import { AppErrorBoundary } from './features/errors/AppErrorBoundary.js'
 import { AppSettingsDrawer } from './features/settings/AppSettingsDrawer.js'
+import { PluginPageDrawer } from './features/plugin-pages/PluginPages.js'
 import { ScheduleDrawer } from './features/schedules/ScheduleDrawer.js'
 import { SessionPreviewDialog } from './features/sessions/SessionPreviewDialog.js'
 import { RuntimeMissingView } from './features/runtime/RuntimeMissingView.js'
@@ -137,10 +138,12 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
     setDismissedRuntimeUpdateVersion,
     setError,
     setExportOpen,
+    setShowThirdPartyPluginEntries,
     setThemePreference,
     setWelcomeVisible,
     settingsDrawerVersionKey,
     showDshEvents,
+    showThirdPartyPluginEntries,
     state,
     store,
     streaming,
@@ -557,6 +560,8 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
           adoptExplicitLocaleFromDsh={adoptExplicitLocaleFromDsh}
           conversationFontSize={conversationFontSize}
           setConversationFontSize={setConversationFontSize}
+          showThirdPartyPluginEntries={showThirdPartyPluginEntries}
+          setShowThirdPartyPluginEntries={setShowThirdPartyPluginEntries}
           readDshSettingsForUi={readDshSettingsForUi}
           updateDshSettingFromDrawer={updateDshSettingFromDrawer}
           unsetDshSettingFromDrawer={unsetDshSettingFromDrawer}
@@ -565,6 +570,14 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
           t={t}
           loadAccountDetailsFromSettings={loadAccountDetailsFromSettings}
         />
+        {state.drawer === 'pluginPage' && state.pluginPage ? (
+          <PluginPageDrawer
+            store={store}
+            page={state.pluginPage}
+            state={state}
+            fallbackFocus={sidebarTriggerRef}
+          />
+        ) : null}
         <ScheduleDrawer
           key={state.connectionEpoch}
           open={state.drawer === 'schedules'}

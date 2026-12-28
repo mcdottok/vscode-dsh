@@ -12,6 +12,8 @@ export const CONVERSATION_FONT_SIZE_OPTIONS = ['small', 'medium', 'large'] as co
 export const DEFAULT_THEME_PREFERENCE: ThemePreference = 'system'
 export const THEME_PREFERENCE_STORAGE_KEY = 'dsh-webview-theme'
 export const THEME_PREFERENCE_OPTIONS: readonly ThemePreference[] = ['light', 'dark', 'system']
+export const DEFAULT_SHOW_THIRD_PARTY_PLUGIN_ENTRIES = true
+export const SHOW_THIRD_PARTY_PLUGIN_ENTRIES_STORAGE_KEY = 'dsh-webview-show-third-party-plugin-entries'
 const TIMELINE_NAVIGATION_STORAGE_KEY = 'dsh-webview-timeline-navigation'
 export const DEFAULT_TRANSCRIPT_VIEW: TranscriptViewMode = 'standard'
 export const TRANSCRIPT_VIEW_OPTIONS: readonly TranscriptViewMode[] = [
@@ -257,6 +259,27 @@ export function rememberThemePreference(
 ): void {
   try {
     storage?.setItem(THEME_PREFERENCE_STORAGE_KEY, value)
+  } catch {
+    // A restricted Webview storage area should not prevent changing the UI.
+  }
+}
+
+export function readShowThirdPartyPluginEntries(
+  storage: PreferenceStorage | undefined = browserStorage(),
+): boolean {
+  try {
+    return storage?.getItem(SHOW_THIRD_PARTY_PLUGIN_ENTRIES_STORAGE_KEY) !== 'false'
+  } catch {
+    return DEFAULT_SHOW_THIRD_PARTY_PLUGIN_ENTRIES
+  }
+}
+
+export function rememberShowThirdPartyPluginEntries(
+  value: boolean,
+  storage: PreferenceStorage | undefined = browserStorage(),
+): void {
+  try {
+    storage?.setItem(SHOW_THIRD_PARTY_PLUGIN_ENTRIES_STORAGE_KEY, String(value))
   } catch {
     // A restricted Webview storage area should not prevent changing the UI.
   }

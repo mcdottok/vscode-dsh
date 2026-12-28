@@ -1,3 +1,4 @@
+import type { PluginPageRepository } from './plugin-page.js'
 import type { WorkspaceChangeSource } from './changes.js'
 import type { ModsBandRepository } from './mods-band.js'
 import type { InspectorDevtoolsRepository } from './inspector.js'
@@ -385,6 +386,7 @@ export interface DshBackend {
   readonly skills: SkillRepository
   readonly commands: CommandRepository
   readonly plugins: PluginRepository
+  readonly pluginPages?: PluginPageRepository
   /** Optional RC2 profile-wide controls for installation-provided optional bundles. */
   readonly pluginBundles?: PluginBundleRepository
   readonly presets: PresetRepository

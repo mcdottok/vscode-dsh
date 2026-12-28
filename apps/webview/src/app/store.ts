@@ -1,5 +1,6 @@
 import { translate } from '../i18n.js'
 import type { AgentConfiguration, BackendEvent, SubagentCatalog, SubagentView } from '@dsh-vscode/domain'
+import { pageResponse } from '@dsh-vscode/webview-protocol'
 import type { FeatureRequest } from '@dsh-vscode/webview-protocol'
 import { PluginInstallRecoveryController } from './plugin-install-recovery.js'
 import { createAccountActions } from './store/account-actions.js'
@@ -1171,6 +1172,26 @@ export function createAppStore(client = new ProtocolClient(getVsCodeApi())): App
     },
     checkDshUpdates,
     installDshVersion,
+    sendPage: async (request, signal) => pageResponse.parse(await client.request<unknown>(request, signal)),
+    setPageDirectory: (generation, entries, status = 'complete') =>
+      setState((current) => ({ ...current, pageDirectory: { generation, entries, status } })),
+    openPluginPage: (entry) => {
+      const directory = state.pageDirectory
+      if (!directory?.entries.some((row) => row.ref === entry.ref) || state.backend.kind !== 'connected')
+        return
+      const view = crypto.randomUUID()
+      setState((current) => ({
+        ...current,
+        drawer: 'pluginPage',
+        pluginPage: { entry, generation: directory.generation, view, status: 'loading' },
+      }))
+    },
+    updatePluginPage: (view, status) =>
+      setState((current) =>
+        current.pluginPage?.view === view && current.drawer === 'pluginPage'
+          ? { ...current, pluginPage: { ...current.pluginPage, status } }
+          : current,
+      ),
     loadPluginInventory: async () =>
       parsePluginInventory(
         await client.request<unknown>({ type: 'plugin.inventory', requestId: requestId() }),
@@ -1206,7 +1227,11 @@ export function createAppStore(client = new ProtocolClient(getVsCodeApi())): App
     subscribeFeature: (listener) => client.subscribeFeature(listener),
     setDrawer: (drawer) => {
       const openingSessionsDrawer = drawer === 'sessions' && state.drawer !== 'sessions'
-      setState((current) => ({ ...current, drawer }))
+      setState((current) => ({
+        ...current,
+        drawer,
+        ...(drawer === 'pluginPage' ? {} : { pluginPage: undefined }),
+      }))
       persistWebviewState()
       if (openingSessionsDrawer) void refresh().catch(() => undefined)
     },

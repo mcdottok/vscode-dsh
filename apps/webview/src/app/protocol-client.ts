@@ -123,7 +123,15 @@ export class ProtocolClient {
   private featureBackendIdentity: FeatureBackendIdentity | undefined
   private featureConnectionKnown = false
   private disposed = false
-  private readonly windowListener = (event: MessageEvent<unknown>): void => this.handle(event.data)
+  private readonly windowListener = (event: MessageEvent<unknown>): void => {
+    // Opaque plugin frames must never impersonate a VS Code Host envelope.
+    if (
+      event.origin === 'null' ||
+      (event.origin !== self.origin && (event.source !== null || event.origin !== ''))
+    )
+      return
+    this.handle(event.data)
+  }
 
   public constructor(
     private readonly api: VsCodeApi,

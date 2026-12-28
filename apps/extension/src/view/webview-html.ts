@@ -18,7 +18,7 @@ export function createWebviewHtml(
     "default-src 'none'",
     `img-src ${webview.cspSource} data:`,
     `style-src ${webview.cspSource}`,
-    `style-src-elem ${webview.cspSource}`,
+    `style-src-elem ${webview.cspSource} 'nonce-${nonce}'`,
     // Shiki and React supply bounded token colors as style attributes.
     "style-src-attr 'unsafe-inline'",
     // Allow packaged module chunks in addition to the nonced entry point.

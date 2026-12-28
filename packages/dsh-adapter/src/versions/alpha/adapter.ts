@@ -261,7 +261,11 @@ export class Alpha1VersionAdapter extends DshVersionAdapterBase {
     const jobs = this.createJobRepository(transport)
     const automations = this.createAutomationRepository(transport)
     const schedules = this.createScheduleRepository(transport)
+    const plugins = this.createPluginRepository(transport)
     const pluginBundles = this.createPluginBundleRepository(transport)
+    const pluginPages = this.createPluginPages(transport, backend.endpoint, plugins, pluginBundles, () =>
+      eventsHolder.value?.publish({ type: 'remote.event', name: 'plugin-manager/changed', args: [] }),
+    )
     const account = this.createAccountLifecycleRepository(transport)
     const userQuestions = this.createUserQuestionRepository(transport)
     const modsBand = this.createModsBandRepository(transport)
@@ -309,7 +313,8 @@ export class Alpha1VersionAdapter extends DshVersionAdapterBase {
       settings: this.settingsRepository(transport),
       skills: new Rc6SkillRepository(transport),
       commands: new Rc6CommandRepository(transport, this.commandAttachmentWire),
-      plugins: this.createPluginRepository(transport),
+      plugins,
+      ...(pluginPages === undefined ? {} : { pluginPages }),
       ...(pluginBundles === undefined ? {} : { pluginBundles }),
       ...(account === undefined ? {} : { account }),
       presets: this.createPresetRepository(transport),
@@ -322,6 +327,7 @@ export class Alpha1VersionAdapter extends DshVersionAdapterBase {
       close: async () => {
         if (closed) return
         closed = true
+        pluginPages?.dispose()
         sessions.dispose()
         try {
           await Promise.all([
@@ -336,6 +342,16 @@ export class Alpha1VersionAdapter extends DshVersionAdapterBase {
       },
     }
     return Promise.resolve(backendValue)
+  }
+
+  protected createPluginPages(
+    _transport: AlphaLoopbackApiClient,
+    _endpoint: BackendEndpoint,
+    _plugins: PluginRepository,
+    _bundles: PluginBundleRepository | undefined,
+    _invalidate: () => void,
+  ): DshBackend['pluginPages'] {
+    return undefined
   }
 
   /** Optional plugin methods are probed independently of the native DSH API family. */

@@ -1,10 +1,49 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import ts from 'typescript'
 import { build } from 'vite'
 import { expect, it } from 'vitest'
 import productionConfig from '../../vite.config.js'
+
+it('resolves hooks and the renderer to one React installation across linked packages', async () => {
+  const fixture = await mkdtemp(path.join(tmpdir(), 'dsh-linked-ui-'))
+  try {
+    // A linked package can resolve its peer to a different copy of the same version.
+    const shadow = path.join(fixture, 'node_modules', 'react')
+    await mkdir(shadow, { recursive: true })
+    await writeFile(path.join(shadow, 'index.js'), 'export const useState = () => null')
+    const input = path.join(fixture, 'linked.js')
+    const renderer = createRequire(import.meta.url)
+      .resolve('react-dom/client')
+      .replaceAll('\\', '/')
+    await writeFile(
+      input,
+      `export { useState } from 'react'; export { createRoot } from ${JSON.stringify(renderer)}`,
+    )
+    const result = await build({
+      ...productionConfig,
+      configFile: false,
+      root: path.resolve(import.meta.dirname, '../..'),
+      logLevel: 'silent',
+      build: {
+        ...productionConfig.build,
+        write: false,
+        sourcemap: false,
+        minify: false,
+        rollupOptions: { input, preserveEntrySignatures: 'strict' },
+      },
+    })
+    if (Array.isArray(result) || !('output' in result)) throw new Error('Expected one production output')
+    const ids = result.output.flatMap((item) => (item.type === 'chunk' ? item.moduleIds : []))
+    const entries = ids.filter((id) => id.replaceAll('\\', '/').endsWith('/react/index.js'))
+    expect(entries).toHaveLength(1)
+    expect(entries[0]).not.toContain(path.basename(fixture))
+  } finally {
+    await rm(fixture, { recursive: true, force: true })
+  }
+})
 
 it('loads deferred CSS below the extension media URI without nonce-less script preloads', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'dsh-webview-assets-'))

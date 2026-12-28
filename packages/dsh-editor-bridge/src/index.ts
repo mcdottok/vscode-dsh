@@ -21,6 +21,7 @@ import { EditorBridgeBroker } from './broker.js'
 import { VscodeEditorCompanion } from './companion-remote.js'
 import { explainFailure } from './failures.js'
 import { registerEditorRemote } from './remote-registration.js'
+import { observePluginPages } from './plugin-pages.js'
 import { editorPeerId } from './peer.js'
 
 declare module '@deepseek-ai/cordis' {
@@ -134,6 +135,11 @@ export class VscodeEditorBridge extends TypertRemoteService {
 export const name = 'vscode-editor-bridge'
 export const inject = ['typert', 'tools']
 export function apply(ctx: Context): void {
+  try {
+    observePluginPages(ctx)
+  } catch {
+    ctx.logger.warn('Plugin page routing is unavailable in this runtime.')
+  }
   new VscodeEditorBridge(ctx)
 }
 

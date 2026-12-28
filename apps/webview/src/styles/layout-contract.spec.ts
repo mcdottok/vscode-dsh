@@ -26,6 +26,17 @@ const focusedStyles = readStylesheet(new URL('./focused-workbench.css', import.m
 const scheduleStyles = readStylesheet(new URL('../features/schedules/schedule-panel.css', import.meta.url))
 const selectionStyles = readStylesheet(new URL('./components/02-selection.css', import.meta.url))
 
+describe('Plugin page shortcuts', () => {
+  it('limits the shortcut group and truncates long titles without horizontal scrolling', () => {
+    const css = readStylesheet(new URL('../features/plugin-pages/plugin-pages.css', import.meta.url))
+    expect(declared(css, '.dsh-plugin-page-links', 'overflow-y')).toContain('auto')
+    expect(declared(css, '.dsh-plugin-page-links', 'max-height')).toContain('min(136px, 22vh)')
+    expect(declared(css, '.dsh-plugin-page-links button', 'min-width')).toContain('0')
+    expect(declared(css, '.dsh-plugin-page-links button span:last-child', 'text-overflow')).toContain(
+      'ellipsis',
+    )
+  })
+})
 describe('Conversation space ownership', () => {
   it('keeps notifications and trajectory details in document flow', () => {
     const styles = `${appStyles}\n${layoutStyles}`
