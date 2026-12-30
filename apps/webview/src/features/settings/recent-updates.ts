@@ -13,6 +13,64 @@ interface RecentUpdateGroup {
 /** Curated concise highlights for the latest releases shown in the What's New dialog. */
 export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
   {
+    version: '0.2.6',
+    groups: [
+      {
+        title: { zh: '添加聊天引用', en: 'Add references to chat' },
+        highlights: {
+          zh: [
+            '右键文件、文件夹或标签，选择「DSH coding: 添加到聊天」，也可按住 Shift 拖到输入框。若输入框没有高亮，请使用右键菜单。引用不会自动发送或附带文件正文、网页内容或终端输出。',
+            '在「设置 → 常规 → 拓展偏好设置」中，可分别关闭右键菜单和拖拽引用。',
+          ],
+          en: [
+            'Right-click a file, folder or tab and choose DSH coding: Add to Chat, or hold Shift while dragging it into the composer. If the composer does not highlight, use the context menu. References do not send automatically or include file contents, page contents or terminal output.',
+            'Turn off the menu or drag and drop independently under Settings → General → Extension preferences.',
+          ],
+        },
+      },
+
+      {
+        title: { zh: '侧栏插件页面', en: 'Plugin pages in the sidebar' },
+        highlights: {
+          zh: [
+            '从侧栏打开 GitHub 趋势、智能便签等兼容页面。使用 Desktop 时，请先将 dsh-vscode-connect 更新至 0.1.19 或更高版本，再完整重启 DSH Desktop。',
+            '在智能便签中编辑标题、正文和颜色。首次编辑时需授权当前页面，删除时需逐次确认。',
+            '如需隐藏第三方插件入口，可在「设置 → 常规 → 拓展偏好设置」中关闭「显示第三方插件入口」。',
+          ],
+          en: [
+            'Open compatible pages such as GitHub Trending and Smart Notes in the sidebar. For Desktop, update dsh-vscode-connect to 0.1.19 or later, then fully quit and restart DSH Desktop.',
+            'Edit note titles, text, and colors. VS Code asks for permission before the first edit on a page and confirms each deletion.',
+            'To hide these entries, turn off Show third-party plugin entries under Settings → General → Extension preferences.',
+          ],
+        },
+      },
+      {
+        title: { zh: '会话模式与 CLI 启动', en: 'Session modes and CLI startup' },
+        highlights: {
+          zh: [
+            '新版 DSH 默认使用智能体模式。只有一种可选模式时，输入栏会隐藏模式选择器。',
+            '修复升级 DSH CLI 后启动时自动弹出浏览器的问题。仍可手动打开网页版。',
+          ],
+          en: [
+            'Newer DSH versions default to Agent mode. The composer hides the mode picker when only one mode is available.',
+            'Fixed an issue where upgrading DSH CLI could cause a browser to open at startup. You can still open the Web UI manually.',
+          ],
+        },
+      },
+      {
+        title: { zh: '连接与显示', en: 'Connection and display' },
+        highlights: {
+          zh: [
+            '修复 Desktop 更新后连接地址和配对密钥同时变化时无法自动重连的问题，以及部分多工作区环境下的侧栏白屏。',
+          ],
+          en: [
+            'Fixed automatic reconnection when a Desktop update changes both the address and pairing key. Also fixed a blank sidebar in some multi-workspace builds.',
+          ],
+        },
+      },
+    ],
+  },
+  {
     version: '0.2.5',
     groups: [
       {
@@ -125,83 +183,6 @@ export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
             'Fixed current workspaces briefly appearing under Other Workspaces during startup loading, and softened background startup text behind the floating sidebar.',
             'Fixed missing categories and sort metrics in fallback marketplace catalogs, duplicate repositories hiding npm plugins, and the sort menu overlapping tabs.',
             'Transient plugin action bar read failures now retry silently with backoff instead of showing a banner above the composer; persistent failures route to the header bell notice.',
-          ],
-        },
-      },
-    ],
-  },
-  {
-    version: '0.2.3',
-    groups: [
-      {
-        title: { zh: '会话侧栏重构', en: 'Redesigned session sidebar' },
-        highlights: {
-          zh: [
-            '宽屏时，侧栏和对话并排显示。窗口变窄后，侧栏改为悬浮显示，点左上角就能收起。',
-            '新建会话、搜索和查看归档都集中在侧栏顶部。',
-            '手动排序时，拖动会话或工作区就能调整顺序，松手前就能看到要放的位置。',
-          ],
-          en: [
-            'The sidebar sits beside your conversation in wide windows and floats over it in narrow ones. Use the top-left button to hide it.',
-            'Start a session, search conversations and browse archived sessions from the top of the sidebar.',
-            'In manual sort mode, drag a session or workspace to reorder it. A marker shows where it will land.',
-          ],
-        },
-      },
-      {
-        title: { zh: '新增', en: 'New' },
-        highlights: {
-          zh: [
-            '插件市场上线了，可以直接搜索、安装和更新插件。',
-            '在侧栏就能创建定时任务，随时暂停或立即运行。',
-            '启用 DSH Cost Meter 后，可以在侧栏查看今日费用和近 26 周的用量热力图。',
-            '点击对话里的 Markdown 或 HTML 文件，就能在编辑器里预览。',
-          ],
-          en: [
-            'Find, install and update plugins in the new marketplace.',
-            'Create scheduled tasks in the sidebar, pause them or run them right away.',
-            'With DSH Cost Meter enabled, the sidebar shows today’s costs and a 26-week usage heatmap.',
-            'Click a Markdown or HTML file in chat to preview it in the editor.',
-          ],
-        },
-      },
-      {
-        title: { zh: '优化', en: 'Improvements' },
-        highlights: {
-          zh: [
-            '点击输入框旁的百分比，就能看到哪些内容占用了上下文。',
-            '上下文压缩记录改用分割线标出，点击下方的「预览摘要」即可查看。',
-            '回复还在生成时，滚动长对话和大表格更流畅了。',
-            '反馈表单会跟随扩展的界面语言切换中英文。',
-          ],
-          en: [
-            'Click the percentage beside the message box to see what takes up context space.',
-            'A divider marks each context compaction. Click Preview summary to read what was kept.',
-            'Long conversations and large tables now scroll more smoothly as replies arrive.',
-            'Feedback forms now match the extension’s language.',
-          ],
-        },
-      },
-      {
-        title: { zh: '修复', en: 'Fixes' },
-        highlights: {
-          zh: [
-            '在 VS Code 里读完消息后，DSH Desktop 也会同步标为已读。',
-            '自动操作电脑时，访问应用或控制键鼠前会正常弹出授权提示。',
-          ],
-          en: [
-            'Reading a message in VS Code now clears the unread indicator in DSH Desktop.',
-            'Fixed missing permission prompts for app access and keyboard or mouse control during computer use.',
-          ],
-        },
-      },
-      {
-        title: { zh: '兼容性', en: 'Compatibility' },
-        highlights: {
-          zh: ['支持 DSH 0.3.0-rc.3 和 0.3.0-rc.4。', '最低支持的 VS Code 版本降至 1.106.0。'],
-          en: [
-            'Added support for DSH 0.3.0-rc.3 and 0.3.0-rc.4.',
-            'The extension now works with VS Code 1.106.0 and later.',
           ],
         },
       },
