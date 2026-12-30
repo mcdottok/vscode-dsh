@@ -12,6 +12,21 @@ const ready: AgentPresetRoster = {
 }
 
 describe('plugin Creator shortcut', () => {
+  it('starts an Agent task even with custom cordis', async () => {
+    const start = vi.fn(() => Promise.resolve())
+    const roster: AgentPresetRoster = {
+      authorable: false,
+      presets: [
+        { id: 'cordis', agentFirst: true, trust: 'user', isDefault: false },
+        { id: 'ptc', agentFirst: true, trust: 'system', isDefault: true },
+      ],
+    }
+    render(<PluginCreatorAction loadRoster={() => Promise.resolve(roster)} startDraft={start} />)
+    const button = screen.getByRole('button', { name: 'Create a plugin' })
+    await waitFor(() => expect(button.hasAttribute('disabled')).toBe(false))
+    fireEvent.click(button)
+    await waitFor(() => expect(start).toHaveBeenCalledWith('ptc'))
+  })
   it('reveals the plugin panel and starts the draft flow only once', async () => {
     let settle!: () => void
     const start = vi.fn(
@@ -36,6 +51,7 @@ describe('plugin Creator shortcut', () => {
     fireEvent.click(button)
     fireEvent.click(button)
     expect(start).toHaveBeenCalledTimes(1)
+    expect(start).toHaveBeenCalledWith('cordis')
     await act(async () => {
       settle()
       await Promise.resolve()

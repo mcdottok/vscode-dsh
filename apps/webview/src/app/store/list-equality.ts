@@ -260,6 +260,7 @@ export function samePresetDescriptorList(
       next === undefined ||
       previous.id !== next.id ||
       previous.trust !== next.trust ||
+      previous.agentFirst !== next.agentFirst ||
       previous.isDefault !== next.isDefault ||
       previous.name !== next.name ||
       previous.description !== next.description ||

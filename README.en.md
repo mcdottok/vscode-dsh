@@ -88,6 +88,7 @@ Select code in the editor, attach it to your prompt, and discuss or review chang
 
 ### Session management and timeline navigation
 
+- **Session modes** — Newer DSH versions default to Agent mode. The composer hides the picker when Agent is the only choice. To use Legacy mode, enable it in the advanced session mode settings in DSH.
 - **Browse and search by workspace**: Group history by workspace, search titles across workspaces in batches, and hover or focus any row to see when it was last active.
 - **Conversation timeline**: Open the timeline rail from the chat toolbar to scan turns across the whole conversation and jump straight to earlier messages.
 - **Permanent deletion**: When the connected DSH host enables a compatible [Archive Manager](https://github.com/MichengAI/dsh-archive-manager) plugin, permanently delete active or archived conversations with confirmation.

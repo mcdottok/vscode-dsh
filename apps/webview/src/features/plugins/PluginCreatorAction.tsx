@@ -1,3 +1,4 @@
+import { creatorPresetId } from '../settings/preset-display.js'
 import { useEffect, useRef, useState, type ReactElement } from 'react'
 import type { AgentPresetRoster } from '@dsh-vscode/domain'
 import { useI18n } from '../../i18n.js'
@@ -7,7 +8,7 @@ import { Icon } from '../../ui/Icon.js'
 interface PluginCreatorActionProps {
   readonly revision?: number | undefined
   readonly loadRoster: () => Promise<AgentPresetRoster | undefined>
-  readonly startDraft: () => Promise<void>
+  readonly startDraft: (presetId: string) => Promise<void>
 }
 
 /** The upstream Creator identity is selectable only when the live roster advertises it. */
@@ -16,6 +17,7 @@ export function PluginCreatorAction(props: PluginCreatorActionProps): ReactEleme
   const [loaded, setLoaded] = useState<{
     readonly revision: number | undefined
     readonly retry: number
+    readonly presetId?: string | undefined
     readonly status: 'ready' | 'missing' | 'error'
   }>()
   const [busy, setBusy] = useState(false)
@@ -27,14 +29,13 @@ export function PluginCreatorAction(props: PluginCreatorActionProps): ReactEleme
     let current = true
     void load().then(
       (roster) => {
+        const presetId = creatorPresetId(roster?.presets ?? [])
         if (current)
           setLoaded({
             revision: props.revision,
             retry,
-            status:
-              roster?.presets.some((preset) => preset.id === 'cordis' && preset.broken === undefined) === true
-                ? 'ready'
-                : 'missing',
+            presetId,
+            status: presetId === undefined ? 'missing' : 'ready',
           })
       },
       () => {
@@ -62,11 +63,11 @@ export function PluginCreatorAction(props: PluginCreatorActionProps): ReactEleme
                 : t('plugins.manager.creator.error')
         }
         onClick={() => {
-          if (pending.current || status !== 'ready') return
+          if (pending.current || status !== 'ready' || loaded?.presetId === undefined) return
           pending.current = true
           setBusy(true)
           void props
-            .startDraft()
+            .startDraft(loaded.presetId)
             .catch(() => setLoaded({ revision: props.revision, retry, status: 'error' }))
             .finally(() => {
               pending.current = false

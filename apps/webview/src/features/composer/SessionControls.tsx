@@ -1,3 +1,4 @@
+import { presetDisplayName } from '../settings/preset-display.js'
 import {
   type AgentConfiguration,
   type AgentPresetDescriptor,
@@ -92,6 +93,12 @@ export const SessionControls = memo(function SessionControls(props: SessionContr
     () => props.presets.filter((preset) => preset.broken === undefined),
     [props.presets],
   )
+  const agentFirst = props.presets.some((row) => row.agentFirst)
+  const currentId = props.configuration.preset
+  const missingLabel =
+    agentFirst && (currentId === 'standard' || currentId === 'cordis')
+      ? t('presets.legacyMode')
+      : formatPresetLabel(currentId, undefined, t)
   const selectedPreset = useMemo(
     () => availablePresets.find((preset) => preset.id === props.configuration.preset),
     [availablePresets, props.configuration.preset],
@@ -102,7 +109,7 @@ export const SessionControls = memo(function SessionControls(props: SessionContr
         ? [
             {
               value: props.configuration.preset,
-              label: formatPresetLabel(props.configuration.preset, undefined, t),
+              label: missingLabel,
               disabled: true,
             },
           ]
@@ -112,14 +119,11 @@ export const SessionControls = memo(function SessionControls(props: SessionContr
         label: presetLabel(preset, t),
       })),
     ],
-    [availablePresets, props.configuration.preset, selectedPreset, t],
+    [availablePresets, props.configuration.preset, selectedPreset, t, missingLabel],
   )
   const modeLabel = useMemo(
-    () =>
-      selectedPreset === undefined
-        ? formatPresetLabel(props.configuration.preset, undefined, t)
-        : presetLabel(selectedPreset, t),
-    [props.configuration.preset, selectedPreset, t],
+    () => (selectedPreset === undefined ? missingLabel : presetLabel(selectedPreset, t)),
+    [missingLabel, selectedPreset, t],
   )
   // Permission ids belong to the connected DSH composition. Preserve the
   // exact id returned by the host so the command registry receives the same
@@ -285,26 +289,27 @@ export const SessionControls = memo(function SessionControls(props: SessionContr
   // DSH refuses `agentPresets/select` once a session has started, so the mode is
   // only the user's to choose on a fresh seat. Show it on the toolbar exactly when
   // choosing it is still possible; a locked one stays in the extras surface.
-  const modeMenu = (
-    <SelectMenu
-      className="dsh-session-controls__mode"
-      align="start"
-      icon={modeIcon(props.configuration.preset, modeLabel)}
-      displayLabel
-      label={modeLabel}
-      ariaLabel={t('controls.mode')}
-      title={props.presetMutable ? t('controls.modeSelect') : t('controls.modeLocked')}
-      value={props.configuration.preset}
-      options={modeOptions}
-      disabled={
-        props.presetSelectionEnabled === false ||
-        props.disabled ||
-        !props.presetMutable ||
-        availablePresets.length < 2
-      }
-      onChange={handlePresetChange}
-    />
-  )
+  const modeMenu =
+    agentFirst && availablePresets.length < 2 && selectedPreset !== undefined ? null : (
+      <SelectMenu
+        className="dsh-session-controls__mode"
+        align="start"
+        icon={modeIcon(props.configuration.preset, modeLabel)}
+        displayLabel
+        label={modeLabel}
+        ariaLabel={t('controls.mode')}
+        title={props.presetMutable ? t('controls.modeSelect') : t('controls.modeLocked')}
+        value={props.configuration.preset}
+        options={modeOptions}
+        disabled={
+          props.presetSelectionEnabled === false ||
+          props.disabled ||
+          !props.presetMutable ||
+          availablePresets.length < 2
+        }
+        onChange={handlePresetChange}
+      />
+    )
 
   return (
     <div
@@ -383,6 +388,7 @@ export const SessionControls = memo(function SessionControls(props: SessionContr
 })
 
 function presetLabel(preset: AgentPresetDescriptor, t: Translate): string {
+  if (preset.agentFirst) return presetDisplayName(preset, t)
   if (preset.id === 'chat' && preset.trust === 'system') return t('presets.builtin.chat.name')
   return formatPresetLabel(preset.id, preset.name, t)
 }

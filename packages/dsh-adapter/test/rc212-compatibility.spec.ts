@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AppError } from '@dsh-vscode/domain'
+import { Alpha411VersionAdapter } from '../src/versions/alpha411/adapter.js'
+import { Rc402VersionAdapter } from '../src/versions/rc402/adapter.js'
 import { Rc401VersionAdapter } from '../src/versions/rc401/adapter.js'
 import { Alpha403VersionAdapter } from '../src/versions/alpha403/adapter.js'
 import { Alpha402VersionAdapter } from '../src/versions/alpha402/adapter.js'
@@ -103,8 +105,9 @@ describe('rc.2 protocol family compatibility', () => {
     ['0.4.0-alpha.2', 'exact', 'alpha402', '0.4.0-alpha.2'],
     ['0.4.0-alpha.3', 'exact', 'alpha403', '0.4.0-alpha.3'],
     ['0.4.0-rc.1', 'exact', 'rc401', '0.4.0-rc.1'],
-    ['0.4.0-rc.2', 'best-effort', 'rc401', '0.4.0-rc.1'],
-    ['1.0.0', 'best-effort', 'rc401', '0.4.0-rc.1'],
+    ['0.4.0-rc.2', 'exact', 'rc402', '0.4.0-rc.2'],
+    ['0.4.1-alpha.1', 'exact', 'alpha411', '0.4.1-alpha.1'],
+    ['1.0.0', 'best-effort', 'alpha411', '0.4.1-alpha.1'],
     ['0.3.0-rc.1', 'exact', 'rc301', '0.3.0-rc.1'],
     ['0.2.3-alpha.4', 'exact', 'alpha234', '0.2.3-alpha.4'],
     ['0.2.3-alpha.3', 'exact', 'alpha233', '0.2.3-alpha.3'],
@@ -116,7 +119,9 @@ describe('rc.2 protocol family compatibility', () => {
   ])('selects %s in %s mode using %s', async (version, mode, protocolVersion, adapterVersion) => {
     const fixture = new ProbeFixtureTransport()
     const older = new ProbeFixtureTransport()
-    const adapters = [
+    const constructors: (typeof Rc223VersionAdapter)[] = [
+      Alpha411VersionAdapter,
+      Rc402VersionAdapter,
       Rc401VersionAdapter,
       Alpha403VersionAdapter,
       Alpha402VersionAdapter,
@@ -131,7 +136,8 @@ describe('rc.2 protocol family compatibility', () => {
       Rc225VersionAdapter,
       Rc224VersionAdapter,
       Rc223VersionAdapter,
-    ].map((Adapter) => {
+    ]
+    const adapters = constructors.map((Adapter) => {
       class FixtureAdapter extends Adapter {
         public override createTransport(): ProbeFixtureTransport {
           return fixture
@@ -152,9 +158,18 @@ describe('rc.2 protocol family compatibility', () => {
     expect(fixture.methods).toEqual(['session.list', 'workspace.list'])
     expect(fixture.closeCalls).toBe(1)
     if (
-      ['rc302', 'rc303', 'rc304', 'rc305', 'alpha401', 'alpha402', 'alpha403', 'rc401'].includes(
-        protocolVersion,
-      )
+      [
+        'rc302',
+        'rc303',
+        'rc304',
+        'rc305',
+        'alpha401',
+        'alpha402',
+        'alpha403',
+        'rc401',
+        'rc402',
+        'alpha411',
+      ].includes(protocolVersion)
     ) {
       if (mode === 'exact') expect(result?.capabilities.workspaceArchiveAll).toBe(true)
       else {
@@ -163,9 +178,10 @@ describe('rc.2 protocol family compatibility', () => {
       }
     }
     expect(result?.capabilities.features.has('agent-team-default')).toBe(
-      ['alpha402', 'alpha403', 'rc401'].includes(protocolVersion) && mode === 'exact',
+      ['alpha402', 'alpha403', 'rc401', 'rc402', 'alpha411'].includes(protocolVersion) && mode === 'exact',
     )
-    if (protocolVersion === 'rc401') expect(result?.capabilities.queueResume === true).toBe(mode === 'exact')
+    if (['rc401', 'rc402', 'alpha411'].includes(protocolVersion))
+      expect(result?.capabilities.queueResume === true).toBe(mode === 'exact')
     if (protocolVersion === 'rc305') expect(result?.capabilities.queueResume).not.toBe(true)
     expect(older.methods).toEqual([])
   })

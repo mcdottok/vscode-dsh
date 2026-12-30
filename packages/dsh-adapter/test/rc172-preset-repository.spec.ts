@@ -1,3 +1,4 @@
+import { Alpha411PresetRepository } from '../src/versions/alpha411/adapter.js'
 import { describe, expect, it } from 'vitest'
 import { AppError } from '@dsh-vscode/domain'
 import type { DshTransport } from '../src/contracts.js'
@@ -44,6 +45,27 @@ function recordingTransport(responses: readonly unknown[]): {
   return { transport, calls }
 }
 
+it('keeps hidden modes out of the Agent picker and preserves custom cordis', async () => {
+  const { transport } = recordingTransport([
+    {
+      ok: true,
+      value: {
+        presets: [
+          { id: 'ptc', isDefault: true },
+          { id: 'cordis', isDefault: false },
+        ],
+        legacyEnabled: false,
+        legacyIds: ['standard'],
+        unavailable: { standard: { id: 'standard' }, minimal: { id: 'minimal' } },
+      },
+    },
+  ])
+  const roster = await new Alpha411PresetRepository(transport, ['chat']).list()
+  expect(roster.presets).toEqual([
+    { id: 'ptc', isDefault: true, agentFirst: true, trust: 'system' },
+    { id: 'cordis', isDefault: false, agentFirst: true, trust: 'user' },
+  ])
+})
 it('recognizes unnamed chat only in registries that ship it, for both list and read', async () => {
   for (const [extra, name, trust] of [
     [[], undefined, 'user'],

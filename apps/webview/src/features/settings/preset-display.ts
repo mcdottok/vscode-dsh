@@ -17,9 +17,16 @@ export function builtInPresetId(row: AgentPresetDescriptor): BuiltInPresetId | u
   }
 }
 
+export function creatorPresetId(rows: readonly AgentPresetDescriptor[]): string | undefined {
+  const target = rows.some((row) => row.agentFirst) ? 'ptc' : 'cordis'
+  return rows.find((row) => row.id === target && row.broken === undefined)?.id
+}
+
 export function presetDisplayName(row: AgentPresetDescriptor, t: Translate): string {
   if (row.name !== undefined && row.name.trim() !== '') return row.name
   const builtIn = builtInPresetId(row)
+  if (row.agentFirst && builtIn === 'ptc') return t('presets.agentMode')
+  if (row.agentFirst && builtIn === 'standard') return t('presets.legacyMode')
   return builtIn === undefined ? row.id : t(`presets.builtin.${builtIn}.name`)
 }
 

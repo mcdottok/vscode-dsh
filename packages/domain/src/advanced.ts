@@ -142,6 +142,8 @@ export interface PluginInventorySnapshot {
 }
 
 export interface AgentPresetDescriptor {
+  /** Agent-first catalog with legacy modes and no built-in Creator. */
+  readonly agentFirst?: boolean
   readonly id: string
   readonly trust: 'system' | 'user'
   readonly isDefault: boolean

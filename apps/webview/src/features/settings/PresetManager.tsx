@@ -15,7 +15,12 @@ import { PresetCompositionModal, type PresetView } from './PresetCompositionModa
 import { PresetCopyDialog, copyBlocker, type CopyDraft } from './PresetCopyDialog.js'
 import { PresetDeleteDialog } from './PresetDeleteDialog.js'
 import { PresetGuideModal, type PresetGuideSelection } from './preset-guides.js'
-import { builtInPresetId, presetDisplayDescription, presetDisplayName } from './preset-display.js'
+import {
+  creatorPresetId,
+  builtInPresetId,
+  presetDisplayDescription,
+  presetDisplayName,
+} from './preset-display.js'
 
 export type { PresetCopyBlocker } from './PresetCopyDialog.js'
 
@@ -25,7 +30,7 @@ export interface PresetManagerProps {
   readonly onCopy: (from: string, presetId: string, name?: string) => Promise<string | undefined>
   readonly onRemove: (presetId: string) => Promise<void>
   readonly onOpenLocation: (presetId: string) => Promise<AgentPresetLocation | undefined>
-  readonly onStartCreatorDraft?: () => Promise<void>
+  readonly onStartCreatorDraft?: (presetId: string) => Promise<void>
   /** Writes the default field selected by the version adapter. */
   readonly onMakeDefault: (presetId: string, settingsPath?: string) => Promise<void>
   readonly defaultWritable?: boolean
@@ -341,9 +346,9 @@ export function PresetManager(props: PresetManagerProps): ReactElement | null {
     )
   }
 
-  const hasCordisPreset = roster.rows.some((row) => row.id === 'cordis' && row.broken === undefined)
+  const creatorId = creatorPresetId(roster.rows)
   const creatorCard =
-    hasCordisPreset && props.onStartCreatorDraft !== undefined ? (
+    creatorId !== undefined && props.onStartCreatorDraft !== undefined ? (
       <button
         className="dsh-presets__creator-card"
         type="button"
@@ -352,7 +357,7 @@ export function PresetManager(props: PresetManagerProps): ReactElement | null {
         onClick={() => {
           if (creatorBusy) return
           setCreatorBusy(true)
-          void props.onStartCreatorDraft!()
+          void props.onStartCreatorDraft!(creatorId)
             .catch((reason: unknown) =>
               setRoster((current) => ({
                 ...current,
@@ -391,7 +396,13 @@ export function PresetManager(props: PresetManagerProps): ReactElement | null {
               </h3>
               {creatorCard}
               <p className="dsh-presets__empty-group">
-                {t(roster.authorable ? 'presets.emptyCustom' : 'presets.emptyCustomCreator')}
+                {t(
+                  roster.authorable
+                    ? 'presets.emptyCustom'
+                    : roster.rows.some((row) => row.agentFirst)
+                      ? 'presets.emptyCustomAgent'
+                      : 'presets.emptyCustomCreator',
+                )}
               </p>
             </section>
           ) : null

@@ -41,6 +41,8 @@ import { Rc223VersionAdapter } from '../../packages/dsh-adapter/src/versions/rc2
 import { Rc224VersionAdapter } from '../../packages/dsh-adapter/src/versions/rc224/adapter.js'
 import { Rc302VersionAdapter } from '../../packages/dsh-adapter/src/versions/rc302/adapter.js'
 import { Rc303VersionAdapter } from '../../packages/dsh-adapter/src/versions/rc303/adapter.js'
+import { Alpha411VersionAdapter } from '../../packages/dsh-adapter/src/versions/alpha411/adapter.js'
+import { Rc402VersionAdapter } from '../../packages/dsh-adapter/src/versions/rc402/adapter.js'
 import { Rc401VersionAdapter } from '../../packages/dsh-adapter/src/versions/rc401/adapter.js'
 import { Alpha403VersionAdapter } from '../../packages/dsh-adapter/src/versions/alpha403/adapter.js'
 import { Alpha402VersionAdapter } from '../../packages/dsh-adapter/src/versions/alpha402/adapter.js'
@@ -223,6 +225,8 @@ export async function startManagedRuntime(options?: {
     steps.push(`managed start pid=${started.pid} endpoint=${started.endpoint.baseUrl}`)
 
     const adapters = [
+      new Alpha411VersionAdapter(adapterOptions(endpointCookie, options?.exportFileSystem)),
+      new Rc402VersionAdapter(adapterOptions(endpointCookie, options?.exportFileSystem)),
       new Rc401VersionAdapter(adapterOptions(endpointCookie, options?.exportFileSystem)),
       new Alpha403VersionAdapter(adapterOptions(endpointCookie, options?.exportFileSystem)),
       new Alpha402VersionAdapter(adapterOptions(endpointCookie, options?.exportFileSystem)),

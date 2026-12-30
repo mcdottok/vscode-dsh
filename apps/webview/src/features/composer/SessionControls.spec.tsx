@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type { ReactElement } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentConfiguration, ModelDescriptor } from '@dsh-vscode/domain'
@@ -87,6 +88,32 @@ describe('SessionControls model seat', () => {
     expect(modelTriggerLabel()).toBe('DeepSeek Reasoner · High')
   })
 
+  it('hides a sole Agent choice and labels an offered Legacy mode', () => {
+    const seat = (legacy: boolean): ReactElement => (
+      <I18nProvider>
+        <SessionControls
+          configuration={{ ...configuration({ providerId: '', modelId: '' }), preset: 'ptc' }}
+          models={REASONER}
+          presets={[
+            { id: 'ptc', trust: 'system', isDefault: true, agentFirst: true },
+            ...(legacy
+              ? [{ id: 'standard', trust: 'system' as const, isDefault: false, agentFirst: true }]
+              : []),
+          ]}
+          permissionPresets={['workspace-write']}
+          disabled={false}
+          presetMutable
+          onChange={vi.fn()}
+          onCommand={vi.fn()}
+        />
+      </I18nProvider>
+    )
+    const view = render(seat(false))
+    expect(screen.queryByRole('button', { name: /^Mode:/ })).toBeNull()
+    view.rerender(seat(true))
+    fireEvent.click(screen.getByRole('button', { name: 'Mode: Agent' }))
+    expect(screen.getByRole('option', { name: 'Legacy' })).toBeDefined()
+  })
   it("keeps the host's route out of the configuration when another control changes", () => {
     // The fallback is a statement about routing, not a choice the session made:
     // a control that sends the configuration back must not carry it, or the

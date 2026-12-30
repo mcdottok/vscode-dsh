@@ -92,7 +92,7 @@ export interface SettingsDrawerProps {
   readonly onCopyPreset: (from: string, presetId: string, name?: string) => Promise<string | undefined>
   readonly onRemovePreset: (presetId: string) => Promise<void>
   readonly onOpenPresetDocument: (presetId: string) => Promise<AgentPresetLocation | undefined>
-  readonly onStartCreatorDraft?: () => Promise<void>
+  readonly onStartCreatorDraft?: (presetId: string) => Promise<void>
   readonly subscribeFeature?: AppStore['subscribeFeature']
   readonly pluginInventoryRevision?: number
   readonly pluginInstallProgress?: PluginInstallProgressView | undefined

@@ -13,6 +13,7 @@ export function isPresetDescriptor(value: unknown): value is AgentPresetDescript
   const item = object(value)
   return (
     item !== undefined &&
+    (item.agentFirst === undefined || typeof item.agentFirst === 'boolean') &&
     typeof item.id === 'string' &&
     (item.trust === 'system' || item.trust === 'user') &&
     typeof item.isDefault === 'boolean' &&

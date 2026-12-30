@@ -55,7 +55,7 @@ export interface OptionalBundleManagerProps {
   readonly defaultExpanded?: boolean
   readonly builtinConfigSection?: ReactNode
   readonly onLoadPresetRoster?: () => Promise<AgentPresetRoster | undefined>
-  readonly onStartCreatorDraft?: () => Promise<void>
+  readonly onStartCreatorDraft?: (presetId: string) => Promise<void>
   readonly revision?: number
   readonly installProgress?: PluginInstallProgressView | undefined
   readonly installOperation?: PluginInstallRecoveryState | undefined

@@ -159,13 +159,13 @@ export function AppSettingsDrawer({
       onCopyPreset={(from, presetId, name) => store.copyPreset(from, presetId, name)}
       onRemovePreset={(presetId) => store.removePreset(presetId)}
       onOpenPresetDocument={(presetId) => store.openPresetDocument(presetId)}
-      onStartCreatorDraft={async () => {
+      onStartCreatorDraft={async (presetId) => {
         store.setDrawer(undefined)
         try {
           // DSH only lets a preset be chosen while the session is still blank, and
           // `agentPreset` is a host projection: staging it locally would show a mode
           // the host never confirmed, so create the session with the preset instead.
-          await store.createSession(undefined, 'cordis')
+          await store.createSession(undefined, presetId)
         } catch (reason: unknown) {
           setError(reason instanceof Error ? reason.message : t('app.error.createSession'))
         }
