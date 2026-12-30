@@ -60,6 +60,8 @@ Open **Settings → Connection** in the DSH panel and pick the mode that fits yo
 2. Select **DSH CLI** in connection settings. If the CLI is missing, click **Install in Terminal** (or run `npm install --global @deepseek-ai/dsh`), then click **Recheck DSH**.
 3. Click **Start and connect**. You can pick a specific CLI version under **DSH CLI installation and version**.
 
+The extension starts recent DSH CLI versions without opening a browser. You can still open the Web UI manually from the extension.
+
 ## Features and demos
 
 Delivered files appear below the final reply for each turn. In trusted local workspaces, you can preview files outside the workspace that DSH delivered or reported as changed, reveal deliveries in their folder, and inspect read-only diffs. HTML previews disable scripts. External changes cannot be accepted or reverted.

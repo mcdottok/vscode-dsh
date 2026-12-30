@@ -94,39 +94,24 @@ describe('DshProcessSupervisor', () => {
 
     expect(args).toEqual(managedWebArguments(version, 4317))
     expect(args?.includes('--no-open')).toBe(
-      [
-        '0.1.0-rc.8',
-        '0.1.1-rc.1',
-        '0.1.1-rc.2',
-        '0.1.2-rc.1',
-        '0.1.2-alpha.1',
-        '0.1.2-alpha.2',
-        '0.1.2-alpha.3',
-        '0.1.2-alpha.4',
-        '0.1.2-alpha.5',
-        '0.1.3-alpha.1',
-        '0.1.3-alpha.2',
-        '0.1.5-alpha.1',
-        '0.1.5-alpha.2',
-        '0.1.5-rc.1',
-        '0.1.5-rc.2',
-        '0.1.5-rc.3',
-        '0.1.7-alpha.1',
-        '0.1.7-alpha.2',
-        '0.1.7-rc.1',
-        '0.1.7-rc.2',
-        '0.2.1-rc.4',
-        '0.2.1-rc.5',
+      ![
+        '0.0.1-rc.1',
+        '0.0.1-rc.2',
+        '0.0.1-rc.5',
+        '0.1.0-rc.2',
+        '0.1.0-rc.3',
+        '0.1.0-rc.6',
+        '0.1.0-rc.7',
       ].includes(version),
     )
     await expect(handle.stop()).resolves.toBeUndefined()
     expect(kill).toHaveBeenCalledWith('SIGTERM')
   })
 
-  it.each(['0.2.1-rc.6', '0.2.1-rc.8', '0.2.2', '0.3.2'])(
-    'probes unverified CLI version %s and passes the verified flag to the managed process',
+  it.each(['0.4.0-rc.2', '0.4.1-alpha.1', '0.4.1-alpha.2', '9.0.0'])(
+    'suppresses browser launch for %s without probing even with unknown protocol compatibility',
     async (version) => {
-      const probe = vi.fn().mockResolvedValue(true)
+      const probe = vi.fn().mockResolvedValue(false)
       let args: readonly string[] | undefined
       const supervisor = new DshProcessSupervisor({
         managedPort: () => 4317,
@@ -140,8 +125,8 @@ describe('DshProcessSupervisor', () => {
 
       const handle = await supervisor.start(nextRuntime)
 
-      expect(probe).toHaveBeenCalledWith(nextRuntime, expect.any(AbortSignal))
-      expect(args).toContain('--no-open')
+      expect(probe).not.toHaveBeenCalled()
+      expect(args).toEqual(['--profile', 'web', '--no-open', '--host', '127.0.0.1', '--port', '4317'])
       await handle.stop()
     },
   )
@@ -163,10 +148,15 @@ describe('DshProcessSupervisor', () => {
     expect(launches[0]).toContain('--no-open')
     await known.stop()
 
-    const unknown = await supervisor.start({ ...runtime(), version: '0.3.2' })
+    const unknown = await supervisor.start({ ...runtime(), version: 'development-build' })
     expect(probe).toHaveBeenCalledOnce()
     expect(launches[1]).not.toContain('--no-open')
     await unknown.stop()
+    probe.mockResolvedValue(true)
+    const verified = await supervisor.start({ ...runtime(), version: 'nightly' })
+    expect(probe).toHaveBeenCalledTimes(2)
+    expect(launches[2]).toContain('--no-open')
+    await verified.stop()
   })
 
   it('cancels an in-flight CLI option probe without starting a managed process', async () => {
@@ -183,7 +173,7 @@ describe('DshProcessSupervisor', () => {
         }),
     })
 
-    const starting = supervisor.start({ ...runtime(), version: '0.3.2' }, controller.signal)
+    const starting = supervisor.start({ ...runtime(), version: 'development-build' }, controller.signal)
     await probing.promise
     controller.abort()
 

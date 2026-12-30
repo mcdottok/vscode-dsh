@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 
-import { isKnownDshVersion } from '../src/contracts.js'
 import { managedWebArguments, managedWebNoOpenSupport } from '../src/launch-contract.js'
 
 describe('managed Web Profile launch contract', () => {
@@ -45,9 +44,13 @@ describe('managed Web Profile launch contract', () => {
     ['0.2.2-rc.3', true],
     ['0.2.2-rc.4', true],
     ['0.2.2-rc.5', true],
-    ['0.2.1-rc.6', false],
-    ['0.1.0-rc.99', false],
-  ])('uses --no-open only for verified CLI versions: %s', (version, noOpen) => {
+    ['0.2.1-rc.6', true],
+    ['0.1.0-rc.99', true],
+    ['0.1.0-rc.7+local', false],
+    ['0.1.0-rc.8+local', true],
+    ['0.1.0-rc.10', true],
+    ['0.1.0', true],
+  ])('uses --no-open according to CLI SemVer: %s', (version, noOpen) => {
     const args = managedWebArguments(version, 4317)
 
     expect(args).toContain('--profile')
@@ -62,23 +65,29 @@ describe('managed Web Profile launch contract', () => {
     expect(managedWebArguments('future-development-build', 0)).not.toContain('--no-open')
   })
 
-  it.each(['0.2.1-rc.4'])(
-    'verifies the %s launch flag without claiming an exact protocol adapter',
-    (version) => {
-      expect(managedWebArguments(version, 4317)).toEqual([
-        '--profile',
-        'web',
-        '--no-open',
-        '--host',
-        '127.0.0.1',
-        '--port',
-        '4317',
-      ])
-      expect(isKnownDshVersion(version)).toBe(false)
-    },
-  )
+  it.each([
+    '0.2.1-rc.4',
+    '0.2.1-rc.6',
+    '0.2.1-rc.8',
+    '0.2.2',
+    '0.3.2',
+    '0.4.0-rc.2',
+    '0.4.1-alpha.1',
+    '9.0.0-alpha.1',
+  ])('uses the %s launch flag independently of protocol support and probe failures', (version) => {
+    expect(managedWebNoOpenSupport(version)).toBe(true)
+    expect(managedWebArguments(version, 4317, false)).toEqual([
+      '--profile',
+      'web',
+      '--no-open',
+      '--host',
+      '127.0.0.1',
+      '--port',
+      '4317',
+    ])
+  })
 
-  it.each(['0.2.1-rc.6', '0.2.1-rc.8', '0.2.2', '0.3.2'])(
+  it.each(['future-development-build', '0.4.0-rc.01', ''])(
     'allows the CLI probe to confirm --no-open for an unknown %s',
     (version) => {
       expect(managedWebNoOpenSupport(version)).toBeUndefined()
@@ -92,6 +101,5 @@ describe('managed Web Profile launch contract', () => {
     expect(managedWebArguments('0.1.0-rc.7', 4317, true)).not.toContain('--no-open')
     expect(managedWebNoOpenSupport('0.2.1-rc.5')).toBe(true)
     expect(managedWebArguments('0.2.1-rc.5', 4317, false)).toContain('--no-open')
-    expect(isKnownDshVersion('0.2.1-rc.5')).toBe(true)
   })
 })
