@@ -41,7 +41,11 @@ export interface RequestGatewayDependencies {
   readonly postEventTo: PostSurfaceEvent
   /** Every live chat Webview: the sidebar view and zero or more editor panels. */
   readonly surfaces: WebviewSurfaceRegistry
-  readonly handleFeatureRequest: (request: FeatureRequest, signal: AbortSignal) => Promise<unknown>
+  readonly handleFeatureRequest: (
+    request: FeatureRequest,
+    signal: AbortSignal,
+    surfaceId?: string,
+  ) => Promise<unknown>
   readonly diagnostics: RedactedDiagnostics
   readonly context: vscode.ExtensionContext
   readonly currentWorkspaceFolders: () => readonly vscode.WorkspaceFolder[]

@@ -21,7 +21,21 @@ export interface CurrentEditorContextContent {
   readonly documentVersion?: number
 }
 
+interface ObjectReference {
+  readonly surfaceId?: string
+  readonly kind: NonNullable<EditorContextRef['referenceKind']>
+  readonly target?: object
+  readonly root?: boolean
+}
+// A virtual path can also be the name of a real workspace resource.
+export function referenceNamespace(reference?: ObjectReference): string {
+  if (!reference) return 'capture'
+  if (reference.root) return 'root'
+  return reference.kind === 'terminal' || reference.kind === 'browser' ? reference.kind : 'resource'
+}
+
 export interface StoredEditorContextInput {
+  readonly reference?: ObjectReference
   readonly automaticSelection?: boolean
   readonly workspaceFolderId: string
   readonly ownerId: string
@@ -39,6 +53,7 @@ export interface StoredEditorContextInput {
 }
 
 interface StoredEditorContext {
+  readonly reference?: ObjectReference
   readonly automaticSelection: boolean
   pinned: boolean
   ref: EditorContextRef
@@ -70,6 +85,29 @@ export class EditorContextStore {
     private readonly limits = EDITOR_CONTEXT_LIMITS,
   ) {}
 
+  public clearReferences(surfaceId: string): void {
+    for (const [id, entry] of this.entries)
+      if (entry.reference?.surfaceId === surfaceId) this.entries.delete(id)
+  }
+
+  public get firstReference(): string | undefined {
+    for (const entry of this.entries.values()) if (entry.reference) return entry.ref.contextRef
+    return undefined
+  }
+
+  /** Synchronous transaction: a bad item or a limit cannot leave half a drop attached. */
+  public captureBatch(inputs: readonly StoredEditorContextInput[]): readonly EditorContextItem[] {
+    this.prune(this.now())
+    const before = new Map(this.entries)
+    try {
+      return inputs.map((input) => this.capture(input))
+    } catch (error) {
+      this.entries.clear()
+      for (const [id, entry] of before) this.entries.set(id, entry)
+      throw error
+    }
+  }
+
   public capture(input: StoredEditorContextInput): EditorContextItem {
     const now = this.now()
     this.prune(now)
@@ -97,6 +135,8 @@ export class EditorContextStore {
             .find(
               (entry) =>
                 entry.ref.kind === input.kind &&
+                entry.reference?.surfaceId === input.reference?.surfaceId &&
+                referenceNamespace(entry.reference) === referenceNamespace(input.reference) &&
                 (input.kind === 'file' || (entry.automaticSelection && !entry.pinned)) &&
                 entry.ref.workspaceFolderId === input.workspaceFolderId &&
                 entry.ref.ownerId === input.ownerId &&
@@ -134,6 +174,8 @@ export class EditorContextStore {
     if (
       replaceable !== undefined &&
       replaceable.ref.relativePath === input.relativePath &&
+      replaceable.reference?.target === input.reference?.target &&
+      replaceable.reference?.kind === input.reference?.kind &&
       JSON.stringify(replaceable.ref.range) === JSON.stringify(input.range) &&
       replaceable.ref.contentHash === contentHash &&
       replaceable.ref.documentVersion === input.documentVersion
@@ -157,6 +199,7 @@ export class EditorContextStore {
       ownerViewId: input.ownerViewId,
       contextStoreGeneration: input.contextStoreGeneration,
       kind: input.kind,
+      ...(input.reference === undefined ? {} : { referenceKind: input.reference.kind }),
       relativePath: input.relativePath,
       ...(input.sourceCandidateId === undefined ? {} : { sourceCandidateId: input.sourceCandidateId }),
       ...(input.range === undefined ? {} : { range: input.range }),
@@ -167,6 +210,7 @@ export class EditorContextStore {
       expiresAt: capturedAt + this.limits.ttlMs,
     }
     const entry: StoredEditorContext = {
+      ...(input.reference === undefined ? {} : { reference: input.reference }),
       automaticSelection: input.kind === 'selection' && input.automaticSelection === true,
       pinned: false,
       ref,
@@ -186,6 +230,7 @@ export class EditorContextStore {
     this.prune(this.now())
     const items: EditorContextItem[] = []
     for (const entry of this.entries.values()) {
+      if (entry.reference?.surfaceId !== undefined && entry.reference.surfaceId !== owner.surfaceId) continue
       if (!this.matchesOwner(entry.ref, owner)) continue
       if (!this.matchesWorkspace(entry.ref, owner.workspaceFolderId)) continue
       items.push(this.toItem(entry, await this.isStale(entry)))
@@ -204,6 +249,7 @@ export class EditorContextStore {
 
   public async preview(contextRef: string, owner: EditorContextOwner): Promise<EditorContextPreview> {
     const entry = this.requireEntry(contextRef, owner)
+    if (entry.reference !== undefined) throw invalidContext('Object references have no content preview.')
     const current = await this.readFresh(entry)
     const previewBytes =
       current.bytes.byteLength > this.limits.maxPreviewBytes
@@ -260,7 +306,7 @@ export class EditorContextStore {
     for (const contextRef of new Set(contextRefs)) {
       const entry = this.entries.get(contextRef)
       if (entry === undefined) continue
-      this.assertEntryOwner(entry.ref, owner)
+      this.assertEntryOwner(entry, owner)
       this.entries.delete(contextRef)
     }
   }
@@ -306,9 +352,18 @@ export class EditorContextStore {
         if (content.bytes.byteLength > this.limits.maxItemBytes || totalBytes > this.limits.maxTotalBytes)
           throw contextLimit('The resolved editor context is too large.')
         const relative = entry.ref.relativePath
-        const promptPath =
-          input.promptPathFor?.(relative) ?? (prefix === undefined ? relative : `${prefix}/${relative}`)
-        if (!validatePromptPath(promptPath)) throw invalidContext('The editor context path is invalid.')
+        // Only real resources can pass through the session's filesystem resolver.
+        const virtual = entry.reference?.kind === 'terminal' || entry.reference?.kind === 'browser'
+        const promptPath = virtual
+          ? relative
+          : entry.reference?.root
+            ? input.promptPathFor?.('.') || prefix || '.'
+            : (input.promptPathFor?.(relative) ?? (prefix === undefined ? relative : `${prefix}/${relative}`))
+        if (
+          !(entry.reference?.root && /^(?:\.\.|\.)(?:\/\.\.)*$/u.test(promptPath)) &&
+          !validatePromptPath(promptPath)
+        )
+          throw invalidContext('The editor context path is invalid.')
         resolved.push({ entry, content, promptPath })
       }
 
@@ -322,30 +377,47 @@ export class EditorContextStore {
           backendInstanceId: input.backendInstanceId,
           connectionGeneration: input.connectionGeneration,
         }
+        const reference = entry.reference
+        const metadata = reference === undefined ? undefined : Buffer.from(content.bytes).toString('utf8')
+        const referenceText =
+          reference === undefined
+            ? undefined
+            : 'VS Code reference (' +
+              reference.kind +
+              '): ' +
+              (reference.kind === 'file' || reference.kind === 'folder' || reference.kind === 'tab'
+                ? JSON.stringify(promptPath) + ' '
+                : '') +
+              metadata
         result.push({
           contextRef: entry.ref.contextRef,
           contentHash: hashBytes(content.bytes),
           sizeBytes: content.bytes.byteLength,
           attachment: {
             uri: `data:${entry.mimeType};base64,${Buffer.from(
-              entry.ref.kind === 'selection' && entry.ref.range !== undefined
-                ? encodeEditorSelectionAttachment(
-                    promptPath,
-                    entry.ref.range,
-                    Buffer.from(content.bytes).toString('utf8'),
-                    sessionRelative,
-                  )
-                : content.bytes,
+              referenceText !== undefined
+                ? Buffer.from(referenceText, 'utf8')
+                : entry.ref.kind === 'selection' && entry.ref.range !== undefined
+                  ? encodeEditorSelectionAttachment(
+                      promptPath,
+                      entry.ref.range,
+                      Buffer.from(content.bytes).toString('utf8'),
+                      sessionRelative,
+                    )
+                  : content.bytes,
             ).toString('base64')}`,
             name:
-              entry.ref.kind === 'selection' && entry.ref.range !== undefined
-                ? `${promptPath}:${entry.ref.range.start.line + 1}-${
-                    entry.ref.range.end.line +
-                    (entry.ref.range.end.column === 0 && entry.ref.range.end.line > entry.ref.range.start.line
-                      ? 0
-                      : 1)
-                  }`
-                : promptPath,
+              reference !== undefined
+                ? reference.kind + '-reference.txt'
+                : entry.ref.kind === 'selection' && entry.ref.range !== undefined
+                  ? `${promptPath}:${entry.ref.range.start.line + 1}-${
+                      entry.ref.range.end.line +
+                      (entry.ref.range.end.column === 0 &&
+                      entry.ref.range.end.line > entry.ref.range.start.line
+                        ? 0
+                        : 1)
+                    }`
+                  : promptPath,
             mimeType: entry.mimeType,
           },
         })
@@ -370,7 +442,7 @@ export class EditorContextStore {
     this.prune(this.now())
     const entry = this.entries.get(contextRef)
     if (entry === undefined) throw contextExpired('The editor context is no longer available.')
-    this.assertEntryOwner(entry.ref, owner)
+    this.assertEntryOwner(entry, owner)
     return entry
   }
 
@@ -380,7 +452,10 @@ export class EditorContextStore {
       throw generationMismatch()
   }
 
-  private assertEntryOwner(ref: EditorContextRef, owner: EditorContextOwner): void {
+  private assertEntryOwner(entry: StoredEditorContext, owner: EditorContextOwner): void {
+    const { ref, reference } = entry
+    if (reference?.surfaceId !== undefined && reference.surfaceId !== owner.surfaceId)
+      throw resourceNotOwned()
     if (ref.ownerId !== owner.ownerId || ref.ownerViewId !== owner.ownerViewId) throw resourceNotOwned()
     if (ref.contextStoreGeneration !== owner.contextStoreGeneration) throw generationMismatch()
     if (!this.matchesWorkspace(ref, owner.workspaceFolderId)) throw resourceNotOwned()
@@ -471,7 +546,7 @@ export class EditorContextStore {
       ref: entry.ref,
       label: entry.label,
       stale,
-      previewAvailable: !stale,
+      previewAvailable: !stale && entry.reference === undefined,
       automaticSelection: entry.automaticSelection,
       pinned: entry.pinned,
     }

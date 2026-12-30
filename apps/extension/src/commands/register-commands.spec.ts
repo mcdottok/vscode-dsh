@@ -60,6 +60,9 @@ describe('registerCommands', () => {
       'dsh.undoEditorEdit',
       'dsh.copyLinkName',
       'dsh.copyLinkHref',
+      'dsh.addResourceToChat',
+      'dsh.addTabToChat',
+      'dsh.addTerminalToChat',
     ])
     expect(subscriptions).toHaveLength(registrations.length)
 

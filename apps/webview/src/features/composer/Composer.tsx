@@ -295,8 +295,18 @@ export const Composer = memo(function Composer(props: ComposerProps): ReactEleme
       ingestFiles(event.clipboardData.files)
     }
   }
-  const { dragging, dropState, onDragEnter, onDragOver, onDragLeave, onDrop } = useComposerDragDrop({
+  const {
+    referenceError,
+    clearReferenceError,
+    dragging,
+    dropState,
+    onDragEnter,
+    onDragOver,
+    onDragLeave,
+    onDrop,
+  } = useComposerDragDrop({
     disabled: props.disabled,
+    allowReferences: props.onRemoveEditorContext !== undefined,
     attachmentsDisabled: props.attachmentsDisabled === true,
     ingestFiles,
   })
@@ -720,6 +730,14 @@ export const Composer = memo(function Composer(props: ComposerProps): ReactEleme
         if (!stoppable) submitWithMotion(sendMode)
       }}
     >
+      {referenceError ? (
+        <div role="alert" className="dsh-composer__submit-error">
+          {t('composer.referenceFailed')}
+          <button type="button" onClick={clearReferenceError} aria-label={t('composer.contextPreviewClose')}>
+            <Icon name="close" />
+          </button>
+        </div>
+      ) : null}
       {dropState !== undefined ? (
         <div
           className={`dsh-drop-overlay dsh-drop-overlay--${dropState}`}
@@ -729,14 +747,22 @@ export const Composer = memo(function Composer(props: ComposerProps): ReactEleme
         >
           <Icon name="paperclip" />
           <span>
-            {dropState === 'blocked'
-              ? t('composer.dropBlocked')
-              : props.imageLimits === undefined
-                ? t('composer.drop')
-                : t('composer.dropWithLimits', {
-                    count: props.imageLimits.maxImagesPerMessage,
-                    size: formatByteSize(props.imageLimits.maxImageBytes),
-                  })}
+            {dropState === 'shift' ? (
+              <>
+                {t('composer.dropHold')} <kbd>Shift</kbd> {t('composer.dropAttach')}
+              </>
+            ) : dropState === 'reference' ? (
+              t('composer.dropReference')
+            ) : dropState === 'blocked' ? (
+              t('composer.dropBlocked')
+            ) : props.imageLimits === undefined ? (
+              t('composer.drop')
+            ) : (
+              t('composer.dropWithLimits', {
+                count: props.imageLimits.maxImagesPerMessage,
+                size: formatByteSize(props.imageLimits.maxImageBytes),
+              })
+            )}
           </span>
         </div>
       ) : null}

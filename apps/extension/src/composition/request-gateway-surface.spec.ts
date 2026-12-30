@@ -192,7 +192,7 @@ function buildGateway(connection?: {
       replayEvents: () => [],
       requireBackend: () => backend,
     },
-    editorContextProvider: { dispose: () => teardowns.push('editor-context') },
+    editorContextProvider: { clearReferences: vi.fn(), dispose: () => teardowns.push('editor-context') },
     connect: connection?.connect ?? (() => Promise.resolve()),
     coordinator: { getState: connection?.getState ?? (() => ({ kind: 'idle' })) },
     requireCurrentWorkspaceSession: (sessionId: string) =>

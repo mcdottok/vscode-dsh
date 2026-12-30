@@ -91,6 +91,7 @@ export function featureContextItem(item: EditorContextItem): unknown {
   return {
     contextRef: ref.contextRef,
     kind: ref.kind === 'file' ? 'open-document' : ref.kind,
+    ...(ref.referenceKind === undefined ? {} : { referenceKind: ref.referenceKind }),
     label: item.label,
     workspaceFolderId: ref.workspaceFolderId,
     relativePath: ref.relativePath,

@@ -110,6 +110,7 @@ export const editorContextItemSchema = z
     label: safeLabel,
     workspaceFolderId: id,
     relativePath: featureRelativePathSchema,
+    referenceKind: z.enum(['file', 'folder', 'tab', 'browser', 'terminal']).optional(),
     sourceCandidateId: z
       .string()
       .regex(/^dsh-open-file-[a-f0-9]{32}$/u)

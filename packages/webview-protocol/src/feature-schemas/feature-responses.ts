@@ -131,6 +131,13 @@ export const featureResponsePayloadSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('account.page.opened'), page: z.enum(['usage', 'top-up']) }).strict(),
   z
     .object({
+      kind: z.literal('editor.references.preferences'),
+      contextMenu: z.boolean(),
+      dragDrop: z.boolean(),
+    })
+    .strict(),
+  z
+    .object({
       kind: z.literal('editor.context'),
       items: z
         .array(editorContextItemSchema)

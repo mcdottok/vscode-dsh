@@ -33,6 +33,7 @@
     "../apps/extension/src/backend/endpoint-network.ts",
     "../apps/extension/src/backend/external-connection-access.ts",
     "../apps/extension/src/backend/credential-scope.ts",
+    "../apps/extension/src/editor/chat-references.ts",
     "../apps/extension/src/editor/editor-context-provider.ts",
     "../apps/extension/src/editor/companion-host-proof.ts",
     "../apps/extension/src/editor/managed-companion.ts",

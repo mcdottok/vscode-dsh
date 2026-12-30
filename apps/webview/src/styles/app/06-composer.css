@@ -238,6 +238,7 @@
 }
 
 .dsh-drop-overlay {
+  pointer-events: none;
   position: absolute;
   z-index: 30;
   inset: 0;
@@ -249,6 +250,19 @@
   border-radius: var(--dsh-radius-md);
   color: var(--dsh-info);
   background: color-mix(in srgb, var(--dsh-info) 12%, var(--dsh-surface));
+}
+
+.dsh-drop-overlay--shift {
+  border-style: solid;
+  background: color-mix(in srgb, var(--dsh-info) 10%, var(--dsh-surface) 90%);
+}
+
+.dsh-drop-overlay--shift kbd {
+  padding: var(--dsh-space-1) var(--dsh-space-2);
+  border: 1px solid currentColor;
+  border-radius: var(--dsh-radius-sm);
+  background: color-mix(in srgb, var(--dsh-info) 12%, transparent);
+  font: inherit;
 }
 
 .dsh-drop-overlay--blocked {

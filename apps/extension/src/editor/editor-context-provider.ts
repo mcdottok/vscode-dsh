@@ -18,6 +18,7 @@ import {
 import type { EditorContextPort } from '@dsh-vscode/application'
 
 import { EditorContextStore, type CurrentEditorContextContent } from './editor-context-store.js'
+import { prepareReferences, type ReferenceSelection } from './chat-references.js'
 import { openFileCandidateId } from './open-file-id.js'
 import { workspaceFolderId, WorkspacePathGuard } from './workspace-path-guard.js'
 
@@ -265,6 +266,34 @@ export class EditorContextProvider implements EditorContextPort, vscode.Disposab
     this.symbolIndex = undefined
     this.lifecycleGeneration += 1
     this.store.clear()
+  }
+
+  public clearReferences(surfaceId: string): void {
+    this.store.clearReferences(surfaceId)
+  }
+
+  public get firstReference(): string | undefined {
+    return this.store.firstReference
+  }
+
+  public async captureReferences(
+    selection: ReferenceSelection,
+    signal?: AbortSignal,
+  ): Promise<readonly EditorContextItem[]> {
+    const generation = this.lifecycleGeneration
+    const inputs = await prepareReferences(
+      selection,
+      {
+        ownerId: this.ownerId,
+        ownerViewId: this.ownerViewId,
+        contextStoreGeneration: this.contextStoreGeneration,
+      },
+      this.workspace,
+      this.window,
+      signal,
+    )
+    this.assertCaptureIsCurrent(generation, signal)
+    return this.store.captureBatch(inputs)
   }
 
   public get size(): number {

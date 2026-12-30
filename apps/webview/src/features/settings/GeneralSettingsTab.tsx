@@ -1,3 +1,4 @@
+import { useChatReferences } from '../../app/ChatReferences.js'
 import { useReasoningPreference } from '../../app/ReasoningProvider.js'
 import { reasoningLevels } from '../../app/reasoning-preference.js'
 import type { Dispatch, ReactElement, SetStateAction } from 'react'
@@ -316,6 +317,7 @@ export function GeneralSettingsTab(input: GeneralSettingsTabProps): ReactElement
             </button>
           }
         />
+        <ReferencePreferences t={t} />
         {props.onSetSessionFilter === undefined ? null : (
           <SettingRow
             title={t('settings.sessionFilter.label')}
@@ -380,5 +382,39 @@ export function GeneralSettingsTab(input: GeneralSettingsTabProps): ReactElement
         </div>
       ) : null}
     </div>
+  )
+}
+
+function ReferencePreferences({ t }: { t: Translate }): ReactElement {
+  const controls = useChatReferences()
+  return (
+    <>
+      {(['contextMenu', 'dragDrop'] as const).map((key) => {
+        const label = key === 'contextMenu' ? t('settings.referenceMenu') : t('settings.referenceDrag')
+        return (
+          <SettingRow
+            key={key}
+            title={label}
+            description={
+              key === 'contextMenu' ? t('settings.referenceMenuHint') : t('settings.referenceDragHint')
+            }
+            control={
+              <button
+                className="dsh-settings__switch"
+                type="button"
+                role="switch"
+                aria-label={label}
+                aria-checked={controls[key]}
+                disabled={controls.saving || !controls.change}
+                onClick={() => controls.change?.({ key, enabled: !controls[key] })}
+              >
+                <span aria-hidden="true" />
+              </button>
+            }
+          />
+        )
+      })}
+      {controls.failed ? <span role="alert">{t('settings.referencesFailed')}</span> : null}
+    </>
   )
 }

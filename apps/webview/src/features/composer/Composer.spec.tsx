@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentConfiguration, DynamicCommand, EditorContextItem } from '@dsh-vscode/domain'
 import { I18nProvider, LOCALE_EXPLICIT_STORAGE_KEY, LOCALE_STORAGE_KEY, setActiveLocale } from '../../i18n.js'
+import { ChatReferences } from '../../app/ChatReferences.js'
 import { Composer } from './Composer.js'
 import { PopupSelectRegistry } from '../commands/popupSelectRegistry.js'
 
@@ -55,6 +56,16 @@ function editorContextItem(
     previewAvailable: true,
     ...options,
   }
+}
+
+function externalDrag(target: Element, type: string, shiftKey: boolean, files: File[] = []): DataTransfer {
+  const dataTransfer = { types: ['Files'], files, dropEffect: 'none' } as unknown as DataTransfer
+  const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+    shiftKey,
+    dataTransfer,
+  })
+  fireEvent(target, event)
+  return dataTransfer
 }
 
 function composerForm(): HTMLFormElement {
@@ -475,12 +486,37 @@ describe('Composer', () => {
     render(<Composer {...baseProps()} onIngestFiles={onIngestFiles} />)
     const form = composerForm()
     const file = new File(['notes'], 'notes.md', { type: 'text/markdown' })
-    fireEvent.dragEnter(form, { dataTransfer: { types: ['Files'] } })
+    externalDrag(form, 'dragenter', false)
+    expect(screen.getByText('Shift').tagName).toBe('KBD')
+    const preload = vi.fn()
+    window.addEventListener('dragover', preload)
+    try {
+      expect(externalDrag(form, 'dragover', false).dropEffect).toBe('none')
+      expect(preload).not.toHaveBeenCalled()
+      expect(externalDrag(form, 'dragover', true).dropEffect).toBe('copy')
+    } finally {
+      window.removeEventListener('dragover', preload)
+    }
     expect(form.className).toContain('dsh-composer--dragging')
     expect(screen.getByText('Drop files to attach')).toBeDefined()
-    fireEvent.drop(form, { dataTransfer: { files: [file], types: ['Files'] } })
+    externalDrag(form, 'drop', true, [file])
     expect(form.className).not.toContain('dsh-composer--dragging')
     expect(onIngestFiles).toHaveBeenCalledWith([file])
+  })
+
+  it('restores the Shift hint on release and ignores drops without Shift', () => {
+    const onIngestFiles = vi.fn()
+    render(<Composer {...baseProps()} onIngestFiles={onIngestFiles} />)
+    const form = composerForm()
+    externalDrag(form, 'dragenter', true)
+    externalDrag(form, 'dragover', false)
+    expect(screen.getByText('Shift')).toBeDefined()
+    externalDrag(form, 'drop', false, [new File(['test'], 'test.png')])
+    expect(screen.queryByText('Shift')).toBeNull()
+    expect(onIngestFiles).not.toHaveBeenCalled()
+    externalDrag(form, 'dragenter', false)
+    fireEvent.dragLeave(form)
+    expect(screen.queryByText('Shift')).toBeNull()
   })
 
   it('uses host-backed @ candidates and inserts a safe file mention', () => {
@@ -642,8 +678,93 @@ describe('Composer', () => {
       />,
     )
     const form = composerForm()
-    fireEvent.dragEnter(form, { dataTransfer: { types: ['Files'] } })
+    externalDrag(form, 'dragenter', true)
     expect(screen.getByText('Drop images to attach · up to 20, 3.5 MiB each')).toBeDefined()
+  })
+
+  it.each([true, false])(
+    'keeps a VS Code drop separate from attachments and the text draft (enabled %s)',
+    async (enabled) => {
+      const request = vi.fn().mockResolvedValue({ contextMenu: true, dragDrop: enabled })
+      const onDraftChange = vi.fn(),
+        onSubmit = vi.fn(),
+        onIngestFiles = vi.fn()
+      await act(async () => {
+        render(
+          <ChatReferences request={request}>
+            <Composer
+              {...baseProps()}
+              draft="keep this"
+              onDraftChange={onDraftChange}
+              onSubmit={onSubmit}
+              onIngestFiles={onIngestFiles}
+              onRemoveEditorContext={vi.fn()}
+            />
+          </ChatReferences>,
+        )
+        await Promise.resolve()
+      })
+      const form = composerForm()
+      const dataTransfer = {
+        types: ['application/vnd.code.uri-list', 'Files'],
+        getData: () => 'file:///project/a.ts',
+        files: [new File(['contents'], 'a.ts')],
+      }
+      fireEvent.dragEnter(form, { dataTransfer })
+      if (enabled) expect(screen.getByText('Drop to add references without sending')).toBeDefined()
+      fireEvent.dragLeave(form, { dataTransfer })
+      expect(screen.queryByText('Drop to add references without sending')).toBeNull()
+      fireEvent.drop(form, { dataTransfer })
+      if (enabled)
+        expect(request).toHaveBeenCalledWith(
+          expect.objectContaining({
+            type: 'editor.references.drop',
+            payload: { source: 'resources', uris: ['file:///project/a.ts'] },
+          }),
+        )
+      else
+        expect(request).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'editor.references.drop' }))
+      expect(onDraftChange).not.toHaveBeenCalled()
+      expect(onIngestFiles).not.toHaveBeenCalled()
+      expect(onSubmit).not.toHaveBeenCalled()
+    },
+  )
+  it('accepts Shift-drag of an Explorer path when only plain text reaches the input', async () => {
+    const request = vi.fn().mockResolvedValue({ contextMenu: true, dragDrop: true })
+    await act(async () => {
+      render(
+        <ChatReferences request={request}>
+          <Composer {...baseProps()} onRemoveEditorContext={vi.fn()} />
+        </ChatReferences>,
+      )
+      await Promise.resolve()
+    })
+    const dataTransfer = {
+      types: ['text/plain'],
+      dropEffect: 'none',
+      effectAllowed: 'copyMove',
+      getData: vi.fn(() => 'E:\\deepseek workspace\\build.cmd'),
+    }
+    const input = composerForm().querySelector('textarea')!
+    const dispatch = (type: string): void => {
+      const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+        shiftKey: true,
+        dataTransfer,
+      })
+      fireEvent(input, event)
+      expect(event.defaultPrevented).toBe(true)
+    }
+    dispatch('dragover')
+    expect(dataTransfer.dropEffect).toBe('copy')
+    expect(dataTransfer.getData).not.toHaveBeenCalled()
+    expect(screen.getByText('Drop to add references without sending')).toBeDefined()
+    dispatch('drop')
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'editor.references.drop',
+        payload: { source: 'resources', uris: ['file:///E:/deepseek%20workspace/build.cmd'] },
+      }),
+    )
   })
 
   it('ignores non-file drags', () => {

@@ -65,7 +65,10 @@
     "onCommand:dsh.installEditorCompanion",
     "onCommand:dsh.undoEditorEdit",
     "onCommand:dsh.connectDesktop",
-    "onCommand:dsh.restartDsh"
+    "onCommand:dsh.restartDsh",
+    "onCommand:dsh.addResourceToChat",
+    "onCommand:dsh.addTabToChat",
+    "onCommand:dsh.addTerminalToChat"
   ],
   "scripts": {
     "build": "node esbuild.mjs",
@@ -268,6 +271,18 @@
         "command": "dsh.resetConnection",
         "title": "重置连接 / Reset Connection",
         "category": "DSH"
+      },
+      {
+        "command": "dsh.addResourceToChat",
+        "title": "%commands.addToChat.title%"
+      },
+      {
+        "command": "dsh.addTabToChat",
+        "title": "%commands.addToChat.title%"
+      },
+      {
+        "command": "dsh.addTerminalToChat",
+        "title": "%commands.addToChat.title%"
       }
     ],
     "menus": {
@@ -319,6 +334,11 @@
           "command": "dsh.addDiagnosticContext",
           "when": "editorLangId != '' && dsh.editorContext.diagnosticAvailable",
           "group": "dsh@4"
+        },
+        {
+          "command": "dsh.addTabToChat",
+          "when": "isWorkspaceTrusted && config.dsh.references.contextMenu && (resourceScheme == file || resourceScheme == vscode-browser)",
+          "group": "2_chat@3"
         }
       ],
       "webview/context": [
@@ -443,6 +463,32 @@
         },
         {
           "command": "dsh.resetConnection"
+        },
+        {
+          "command": "dsh.addResourceToChat",
+          "when": "false"
+        },
+        {
+          "command": "dsh.addTabToChat",
+          "when": "false"
+        },
+        {
+          "command": "dsh.addTerminalToChat",
+          "when": "false"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "dsh.addResourceToChat",
+          "when": "isWorkspaceTrusted && config.dsh.references.contextMenu && resourceScheme == file",
+          "group": "5_chat@3"
+        }
+      ],
+      "terminal/title/context": [
+        {
+          "command": "dsh.addTerminalToChat",
+          "when": "isWorkspaceTrusted && config.dsh.references.contextMenu",
+          "group": "2_chat@3"
         }
       ]
     },
@@ -618,6 +664,18 @@
           ],
           "default": "info",
           "description": "Extension diagnostics verbosity. VS Code also applies the Output channel log level. Secrets and prompt bodies are always redacted."
+        },
+        "dsh.references.contextMenu": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%references.contextMenu.description%"
+        },
+        "dsh.references.dragDrop": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "%references.dragDrop.description%"
         }
       }
     }

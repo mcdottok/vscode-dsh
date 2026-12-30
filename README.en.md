@@ -82,6 +82,12 @@ See [runtime compatibility](docs/dsh-contract.md) and the [capability matrix](do
 
 Select code in the editor, attach it to your prompt, and discuss or review changes directly in the sidebar or an editor tab.
 
+In a trusted workspace, right-click a file, folder, editor tab, integrated browser tab or terminal tab and choose **DSH coding: Add to Chat**. You can also hold **Shift** while dragging items from VS Code into the composer. Release when the drop indicator appears. Some desktop versions of VS Code do not deliver drops to extensions. If the composer does not highlight, right-click and choose DSH coding: Add to Chat. See [VS Code #339036](https://github.com/microsoft/vscode/issues/339036). Explorer supports multiple selections. Remove any unwanted reference chips, including those marked unavailable after a tab or terminal closes.
+
+When you send the message, references provide location details such as a workspace-relative path, a tab title and group, or a terminal name, process ID and workspace-relative directory when available. Adding a reference does not read file contents, web pages or terminal output. If VS Code cannot identify a unique target, choose one when prompted.
+
+Under **Settings → General → Extension preferences**, you can turn off **Show Add to Chat in context menus** and **Allow drag and drop to add references** independently. Both are on by default. To attach files from outside VS Code, hold **Shift** while dropping them into the composer. This works independently of the reference settings.
+
 <p align="center">
   <a href="docs/assets/context.gif">
     <img src="docs/assets/context.gif" alt="Ask with code context demo (GIF)" width="760">

@@ -40,6 +40,16 @@ export function parseEditorContextAvailableKinds(value: unknown): readonly Edito
 export function parseEditorContextItem(value: unknown): EditorContextItem | undefined {
   const item = object(value)
   const scope = object(item?.scope)
+  const referenceKind = item?.referenceKind
+  if (
+    referenceKind !== undefined &&
+    referenceKind !== 'file' &&
+    referenceKind !== 'folder' &&
+    referenceKind !== 'tab' &&
+    referenceKind !== 'terminal' &&
+    referenceKind !== 'browser'
+  )
+    return undefined
   if (
     item === undefined ||
     scope === undefined ||
@@ -80,6 +90,7 @@ export function parseEditorContextItem(value: unknown): EditorContextItem | unde
   const documentVersion = optionalGeneration(item.documentVersion)
   return {
     ref: {
+      ...(referenceKind === undefined ? {} : { referenceKind }),
       contextRef: item.contextRef,
       kind,
       workspaceFolderId: item.workspaceFolderId,
@@ -136,7 +147,7 @@ export function mergeEditorContext(
     (left, right) => left.ref.capturedAt - right.ref.capturedAt,
   )) {
     const key =
-      item.ref.kind === 'file'
+      item.ref.kind === 'file' && item.ref.referenceKind === undefined
         ? [
             'file',
             item.ref.ownerId,

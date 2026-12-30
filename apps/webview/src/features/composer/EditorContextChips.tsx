@@ -95,8 +95,9 @@ export function EditorContextChips(props: EditorContextChipsProps): ReactElement
               : firstLine === lastLine
                 ? `${firstLine}`
                 : `${firstLine}–${lastLine}`
-          const label =
-            lineLabel === undefined
+          const label = item.ref.referenceKind
+            ? t(`composer.reference.${item.ref.referenceKind}`) + ' · ' + item.label
+            : lineLabel === undefined
               ? item.label.trim() === ''
                 ? item.ref.relativePath
                 : item.label
@@ -143,12 +144,24 @@ export function EditorContextChips(props: EditorContextChipsProps): ReactElement
                 onClick={() => previewItem(item)}
               >
                 {typedSelection === undefined ? (
-                  <Icon name={item.stale ? 'alert' : editorContextIcon(item.ref.kind)} />
+                  <Icon
+                    name={
+                      item.stale
+                        ? 'alert'
+                        : item.ref.referenceKind === 'folder'
+                          ? 'folder'
+                          : item.ref.referenceKind === 'terminal'
+                            ? 'terminal'
+                            : editorContextIcon(item.ref.kind)
+                    }
+                  />
                 ) : (
                   <FileIcon filePath={item.ref.relativePath} />
                 )}
                 <span>{label}</span>
-                {range === undefined ? (
+                {item.ref.referenceKind && item.stale ? (
+                  <small>{t('composer.referenceStale')}</small>
+                ) : range === undefined && !item.ref.referenceKind ? (
                   <small>{t('composer.contextBytes', { size: formatByteSize(item.ref.sizeBytes) })}</small>
                 ) : null}
               </button>

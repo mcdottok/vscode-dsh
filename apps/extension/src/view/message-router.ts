@@ -38,7 +38,11 @@ export interface MessageRouterDependencies {
     signal: AbortSignal,
     surfaceId: string | undefined,
   ) => Promise<unknown>
-  readonly handleFeatureRequest?: (request: FeatureRequest, signal: AbortSignal) => Promise<unknown>
+  readonly handleFeatureRequest?: (
+    request: FeatureRequest,
+    signal: AbortSignal,
+    surfaceId?: string,
+  ) => Promise<unknown>
   /**
    * Non-AppError handler failures are reduced to a generic INTERNAL_ERROR for
    * the Webview; this hook keeps the redacted cause reachable in the host
@@ -203,6 +207,7 @@ export class WebviewMessageRouter {
           : await this.dependencies.handleFeatureRequest(
               request as FeatureRequest,
               waitRoute?.signal ?? operation.controller.signal,
+              surfaceId,
             )
         : this.dependencies.handleRequest === undefined
           ? routeNotEnabled('The Webview request route is not enabled.')

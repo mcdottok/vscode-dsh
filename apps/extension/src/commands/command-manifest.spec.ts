@@ -54,6 +54,23 @@ describe('command manifest contributions', () => {
     ])
       expect(palette.find((item) => item.command === command)?.when).toBe('false')
   })
+  it('gates the three Add to Chat menus with a single default-on preference', () => {
+    const settings = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
+      contributes: { configuration: { properties: Record<string, { default: boolean }> } }
+    }
+    for (const key of ['contextMenu', 'dragDrop'])
+      expect(settings.contributes.configuration.properties['dsh.references.' + key]?.default).toBe(true)
+    for (const [menu, command] of [
+      ['explorer/context', 'dsh.addResourceToChat'],
+      ['editor/title/context', 'dsh.addTabToChat'],
+      ['terminal/title/context', 'dsh.addTerminalToChat'],
+    ] as const) {
+      expect(manifest.contributes?.menus?.[menu]?.find((item) => item.command === command)?.when).toContain(
+        'config.dsh.references.contextMenu',
+      )
+    }
+    expect(nlsZhCn['commands.addToChat.title']).toBe('DSH coding: 添加到聊天')
+  })
   it('declares every registered command in the extension manifest', () => {
     const missing = COMMANDS.filter((command) => !declaredCommands.has(command))
     expect(missing).toEqual([])

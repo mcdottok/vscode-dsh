@@ -51,7 +51,9 @@ import type { PostFeatureEvent } from './host-event-pipeline.js'
 import type { TaskFocusState } from './change-checkpoint-task-assembly.js'
 import { inspectorClientUrl } from './inspector-client-url.js'
 
+import type { EditorContextProvider } from '../editor/editor-context-provider.js'
 export interface FeatureRequestHandlerDependencies {
+  readonly editorContextProvider: EditorContextProvider
   readonly editorCompanion?: () => Pick<EditorBridgeHost, 'snapshot' | 'configure' | 'action'>
   readonly getAccountLifecycleHost: () => AccountLifecycleHost | undefined
   readonly backendService: BackendService
@@ -82,7 +84,11 @@ export interface FeatureRequestHandlerDependencies {
 }
 
 export interface FeatureRequestHandler {
-  readonly handleFeatureRequest: (request: FeatureRequest, signal: AbortSignal) => Promise<unknown>
+  readonly handleFeatureRequest: (
+    request: FeatureRequest,
+    signal: AbortSignal,
+    surfaceId?: string,
+  ) => Promise<unknown>
 }
 
 /** Dispatch every staged feature route (account, plugins, schedules, editor
@@ -95,7 +101,6 @@ export function createFeatureRequestHandler(deps: FeatureRequestHandlerDependenc
     pluginInstallRequests,
     listCurrentWorkspaces,
     requireCurrentWorkspaceSession,
-    featureContextOwner,
     editorContextUseCases,
     postFeatureEvent,
     postEditorContextAvailabilityEvent,
@@ -113,7 +118,15 @@ export function createFeatureRequestHandler(deps: FeatureRequestHandlerDependenc
     promptTemplateUseCases,
     currentWorkspaceFolders,
   } = deps
-  const handleFeatureRequest = async (request: FeatureRequest, signal: AbortSignal): Promise<unknown> => {
+  const handleFeatureRequest = async (
+    request: FeatureRequest,
+    signal: AbortSignal,
+    surfaceId?: string,
+  ): Promise<unknown> => {
+    const featureContextOwner = (workspaceFolderIdValue?: string): EditorContextOwner => ({
+      ...deps.featureContextOwner(workspaceFolderIdValue),
+      ...(surfaceId === undefined ? {} : { surfaceId }),
+    })
     if (
       request.type === 'editor.companion.status' ||
       request.type === 'editor.companion.configure' ||
@@ -353,6 +366,37 @@ export function createFeatureRequestHandler(deps: FeatureRequestHandlerDependenc
       }
       await requireCurrentWorkspaceSession(request.payload.sessionId, signal, { allowArchived: true })
       return handleScheduleFeatureRequest(request, schedules, signal)
+    }
+    if (request.type === 'editor.references.preferences') {
+      const config = vscode.workspace.getConfiguration('dsh.references')
+      const change = request.payload.change
+      if (change) await config.update(change.key, change.enabled, vscode.ConfigurationTarget.Global)
+      const updated = vscode.workspace.getConfiguration('dsh.references')
+      return {
+        kind: 'editor.references.preferences',
+        contextMenu: updated.get('contextMenu', true),
+        dragDrop: updated.get('dragDrop', true),
+      }
+    }
+    if (request.type === 'editor.references.drop') {
+      signal.throwIfAborted()
+      if (!vscode.workspace.getConfiguration('dsh.references').get('dragDrop', true))
+        return { kind: 'editor.context', items: [] }
+      const items = await deps.editorContextProvider.captureReferences(
+        {
+          ...(surfaceId === undefined ? {} : { surfaceId }),
+          source: request.payload.source,
+          targets: request.payload.uris.map((value) => vscode.Uri.parse(value, true)),
+        },
+        signal,
+      )
+      const first = items[0]
+      if (first)
+        await postFeatureEvent('editor.context.changed', {
+          contextRef: first.ref.contextRef,
+          action: 'added',
+        })
+      return { kind: 'editor.context', items: items.map(featureContextItem) }
     }
     if (request.type === 'editor.context.capture') {
       const owner = featureContextOwner(request.payload.workspaceFolderId)

@@ -246,7 +246,10 @@ export function createRequestGateway(deps: RequestGatewayDependencies): RequestG
       exportUseCases,
       attachmentTokens,
       editorContextUseCases,
-      contextOwnerForSession,
+      contextOwnerForSession: (...args) => ({
+        ...contextOwnerForSession(...args),
+        surfaceId: surfaceId ?? SIDEBAR_SURFACE_ID,
+      }),
       currentFeatureSessionBinding,
       workspaceFolderIdForSession,
       currentWorkspaceFolders,
@@ -1063,6 +1066,7 @@ export function createRequestGateway(deps: RequestGatewayDependencies): RequestG
     customProviders.clearSurface(disposedSurfaceId)
     deps.transcript.remove(disposedSurfaceId)
     router.cancelSurface(disposedSurfaceId)
+    editorContextProvider.clearReferences(disposedSurfaceId)
     runSharedSurfaceTeardownIfIdle()
   }
   // A surface that becomes ready after a handoff broadcast never saw it, so the

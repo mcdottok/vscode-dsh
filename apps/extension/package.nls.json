@@ -3,5 +3,8 @@
   "commands.copyLinkHref.title": "Copy Link",
   "editor.allowEdits.description": "Allow undoable edits through VS Code. Each edit saves the entire file, including your existing unsaved changes. Turn off for read-only editor tools.",
   "extension.description": "DeepSeek Harness 原生 VS Code 集成，实时同步桌面会话。Native VS Code integration for DeepSeek Harness with live Desktop sync. (Community-maintained)",
-  "extension.workspaceTrust.description": "Workspace trust is required because DSH can access workspace files and run tools."
+  "extension.workspaceTrust.description": "Workspace trust is required because DSH can access workspace files and run tools.",
+  "commands.addToChat.title": "DSH coding: Add to Chat",
+  "references.contextMenu.description": "Show Add to Chat in Explorer, editor tab and terminal tab menus.",
+  "references.dragDrop.description": "Hold Shift while dragging VS Code resources into chat to add references. Some desktop versions of VS Code do not deliver drops to extensions. If the composer does not highlight, right-click and choose DSH coding: Add to Chat."
 }

@@ -512,6 +512,7 @@ export function createCompositionRoot(context: vscode.ExtensionContext): Composi
     currentWorkspaceFolderId,
   })
   const { handleFeatureRequest } = createFeatureRequestHandler({
+    editorContextProvider,
     pluginMarketService: new PluginMarketService({
       onAttempt: (attempt) =>
         diagnostics.log(attempt.status === 'success' ? 'info' : 'warn', 'plugin-market-catalog', {

@@ -206,7 +206,57 @@ export function createCommandsAssembly(deps: CommandsAssemblyDependencies): Comm
   const outputSubscription = diagnostics.subscribeConnectionOutput((output) => {
     void postEvent('connection.output', output)
   })
+  const refreshReferences = (): void => {
+    const contextRef = editorContextProvider.firstReference
+    if (contextRef)
+      void postFeatureEvent('editor.context.changed', { contextRef, action: 'updated' }).catch(
+        () => undefined,
+      )
+  }
+  const addReferences = async (
+    source: 'resources' | 'tabs' | 'terminals',
+    target: unknown,
+    context: unknown,
+  ): Promise<void> => {
+    if (!vscode.workspace.getConfiguration('dsh.references').get('contextMenu', true)) return
+    try {
+      const editorIndex =
+        context &&
+        typeof context === 'object' &&
+        'editorIndex' in context &&
+        typeof context.editorIndex === 'number'
+          ? context.editorIndex
+          : undefined
+      const targets: unknown[] =
+        source !== 'tabs' && Array.isArray(context) && context.length ? context : [target]
+      const active = deps.surfaces.active
+      const surface = active?.visible ? active : provider
+      const items = await editorContextProvider.captureReferences({
+        surfaceId: surface.surfaceId,
+        source,
+        targets,
+        ...(editorIndex === undefined ? {} : { editorIndex }),
+      })
+      const first = items[0]
+      if (!first) return
+      await surface.reveal(true)
+      await surface.waitUntilReady()
+      await postFeatureEvent('editor.context.changed', { contextRef: first.ref.contextRef, action: 'added' })
+    } catch {
+      void vscode.window.showWarningMessage(
+        vscode.env.language.startsWith('zh')
+          ? '无法添加引用。请选择可信工作区内的文件、文件夹或已打开的标签，最多添加 8 项。'
+          : 'Cannot add reference. Choose a resource in the trusted workspace or an open tab (up to 8 items).',
+      )
+    }
+  }
   const subscriptions: vscode.Disposable[] = [
+    vscode.window.tabGroups.onDidChangeTabs((event) => {
+      if (event.closed.length) refreshReferences()
+    }),
+    vscode.window.onDidCloseTerminal(refreshReferences),
+    vscode.workspace.onDidDeleteFiles(refreshReferences),
+    vscode.workspace.onDidRenameFiles(refreshReferences),
     automaticSelection,
     stateSubscriptionDisposable(stateSubscription),
     stateSubscriptionDisposable(outputSubscription),
@@ -358,6 +408,9 @@ export function createCommandsAssembly(deps: CommandsAssemblyDependencies): Comm
           return true
         },
         'dsh.showDiagnostics': () => diagnostics.show(),
+        'dsh.addResourceToChat': (target, context) => addReferences('resources', target, context),
+        'dsh.addTabToChat': (target, context) => addReferences('tabs', target, context),
+        'dsh.addTerminalToChat': (target, context) => addReferences('terminals', target, context),
         'dsh.addSelectionContext': () => captureEditorContextFromCommand('selection'),
         'dsh.addFileContext': () => captureEditorContextFromCommand('file'),
         'dsh.addSymbolContext': () => captureEditorContextFromCommand('symbol'),

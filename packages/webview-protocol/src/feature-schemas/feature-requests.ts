@@ -96,6 +96,41 @@ export const promptTemplateOwnerPayload = {
 export const featureRequestSchema = z.discriminatedUnion('type', [
   z
     .object({
+      type: z.literal('editor.references.preferences'),
+      ...featureRequestBase,
+      payload: z
+        .object({
+          change: z
+            .object({ key: z.enum(['contextMenu', 'dragDrop']), enabled: z.boolean() })
+            .strict()
+            .optional(),
+        })
+        .strict(),
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('editor.references.drop'),
+      ...featureRequestBase,
+      payload: z
+        .object({
+          source: z.enum(['resources', 'tabs', 'terminals']),
+          uris: z
+            .array(
+              z
+                .string()
+                .min(1)
+                .max(4096)
+                .regex(/^(?:file|vscode-browser|vscode-terminal):/u),
+            )
+            .min(1)
+            .max(8),
+        })
+        .strict(),
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal('editor.companion.status'),
       ...featureRequestBase,
       payload: z.object({}).strict(),

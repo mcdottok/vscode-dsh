@@ -15,6 +15,7 @@ import type { ProtocolClient } from '../../app/protocol-client.js'
 import * as protocol from '../../app/protocol-client.js'
 import { createAppStore, type DshSettingsSnapshot } from '../../app/store.js'
 import { I18nProvider } from '../../i18n.js'
+import { ChatReferences } from '../../app/ChatReferences.js'
 import { RECENT_UPDATES } from './recent-updates.js'
 import { SettingsDrawer } from './SettingsDrawer.js'
 
@@ -321,6 +322,26 @@ describe('SettingsDrawer', () => {
     expect(within(pluginSettings).queryByRole('textbox', { name: 'Session filter' })).toBeNull()
   })
 
+  it('persists the two independent reference switches through the Host', async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({ contextMenu: true, dragDrop: true })
+      .mockResolvedValueOnce({ contextMenu: false, dragDrop: true })
+      .mockResolvedValueOnce({ contextMenu: false, dragDrop: false })
+    render(<ChatReferences request={request}>{drawerElement({})}</ChatReferences>)
+    const menu = await screen.findByRole('switch', { name: 'Show Add to Chat in context menus' })
+    const drag = screen.getByRole('switch', { name: 'Allow drag and drop to add references' })
+    await waitFor(() => expect(menu.hasAttribute('disabled')).toBe(false))
+    expect(menu.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(menu)
+    await waitFor(() => expect(menu.getAttribute('aria-checked')).toBe('false'))
+    expect(drag.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(drag)
+    await waitFor(() => expect(drag.getAttribute('aria-checked')).toBe('false'))
+    expect(request).toHaveBeenLastCalledWith(
+      expect.objectContaining({ payload: { change: { key: 'dragDrop', enabled: false } } }),
+    )
+  })
   it('shows the local third-party plugin entry preference and reports both changes', async () => {
     const onShowThirdPartyPluginEntriesChange = vi.fn()
     const view = renderDrawer({ onShowThirdPartyPluginEntriesChange })

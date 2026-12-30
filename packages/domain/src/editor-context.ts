@@ -38,7 +38,10 @@ export const EDITOR_CONTEXT_LIMITS: EditorContextLimits = {
   ttlMs: 10 * 60 * 1000,
 }
 
+export type ChatReferenceKind = 'file' | 'folder' | 'tab' | 'browser' | 'terminal'
+
 export interface EditorContextRef {
+  readonly referenceKind?: ChatReferenceKind
   readonly contextRef: string
   readonly workspaceFolderId: string
   readonly ownerId: string
@@ -83,6 +86,8 @@ export interface EditorContextCaptureInput {
 }
 
 export interface EditorContextOwner {
+  /** Host-assigned chat surface. Never taken from a request payload. */
+  readonly surfaceId?: string
   readonly ownerId: string
   readonly ownerViewId: string
   readonly workspaceFolderId?: string

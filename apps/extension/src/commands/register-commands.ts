@@ -46,4 +46,7 @@ export const COMMANDS = [
   'dsh.undoEditorEdit',
   'dsh.copyLinkName',
   'dsh.copyLinkHref',
+  'dsh.addResourceToChat',
+  'dsh.addTabToChat',
+  'dsh.addTerminalToChat',
 ] as const
