@@ -87,8 +87,9 @@ type BundleGroupKey = 'experimental' | 'installed' | 'unclassified'
 function isInternalRuntimeBundle(bundle: PluginManagerBundle): boolean {
   if (bundle.errorCode !== undefined) return false
   if (bundle.official !== true && !bundle.optional && !bundle.installed) return true
-  if (bundle.official === false && !bundle.optional && bundle.name.startsWith('@deepseek-ai/')) return true
-  return false
+  // Some profiles declare the Desktop host as installed. Its package scope
+  // is also used by independently installed plugins, so match only the host.
+  return bundle.official === false && !bundle.optional && bundle.name === '@deepseek-ai/dsh-desktop-host'
 }
 
 function bundleGroupOf(bundle: PluginManagerBundle): BundleGroupKey {

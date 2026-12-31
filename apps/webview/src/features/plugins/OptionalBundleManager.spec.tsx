@@ -301,6 +301,34 @@ describe('OptionalBundleManager', () => {
     expect(screen.getByText('Extra')).toBeTruthy()
   })
 
+  it('shows installed plugins sharing the Desktop host scope and finds them by package name', async () => {
+    const sideChat = {
+      ...bundle,
+      name: '@deepseek-ai/dsh-client-ui-sidechat',
+      title: { en: 'Side Chat', zh: '侧边对话' },
+      enabled: true,
+      installed: true,
+      optional: false,
+      official: false,
+      availability: 'profile',
+      removable: true,
+      rows: [{ rowId: 'ui-sidechat', moduleName: '@deepseek-ai/dsh-client-ui-sidechat' }],
+    }
+    mountManager((request) =>
+      request.type === 'plugin.bundles.list'
+        ? { kind: 'plugin.bundles', available: true, bundles: [sideChat], plugins: [] }
+        : defaultResponse(request),
+    )
+    const installed = await screen.findByRole('list', { name: 'Installed plugins' })
+    expect(within(installed).getByText('Side Chat')).toBeTruthy()
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search plugins' }), {
+      target: { value: 'sidechat' },
+    })
+    expect(
+      within(screen.getByRole('list', { name: 'Installed plugins' })).getByText('Side Chat'),
+    ).toBeTruthy()
+  })
+
   it('hides internal DSH runtime/profile bundles without leaking their rows into standalone plugins', async () => {
     const baseBundle = {
       name: '@deepseek-ai/dsh-base',
