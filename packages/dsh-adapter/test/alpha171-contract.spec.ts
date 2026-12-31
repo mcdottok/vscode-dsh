@@ -615,10 +615,11 @@ describe('DSH 0.1.7-alpha.1 contract', () => {
           alphaResponse(body.rpcId, {
             managementAvailable: true,
             entries: [
+              null,
               {
                 entryId: 'entry-1',
                 moduleName: '@deepseek-ai/dsh-agent',
-                meta: { title: 'Agent' },
+                meta: { title: 'Agent', description: { en: 42 }, icon: false },
                 enabled: true,
                 fiberPhase: 'active',
               },
@@ -650,7 +651,9 @@ describe('DSH 0.1.7-alpha.1 contract', () => {
       throw new Error(`unexpected alpha171 inventory request ${body.method}`)
     })
     const transport = new Alpha171VersionAdapter({ ...adapterOptions, fetch }).createTransport(endpoint)
-    const plugins = await new Alpha171PluginRepository(transport).inventory()
+    const inventory = new Alpha171PluginRepository(transport)
+    await expect(inventory.inventory()).rejects.toMatchObject({ code: 'PROTOCOL_ERROR' })
+    const plugins = await inventory.inventory(undefined, 'display')
     const presets = await new Alpha171PresetRepository(transport).list()
 
     expect(plugins).toEqual({
@@ -691,6 +694,7 @@ describe('DSH 0.1.7-alpha.1 contract', () => {
     })
     expect((new Alpha171PresetRepository(transport) as { readonly read?: unknown }).read).toBeUndefined()
     expect(fetch.mock.calls.map(([input]) => requestUrl(input))).toEqual([
+      'http://127.0.0.1:4567/api/pluginInventory/list',
       'http://127.0.0.1:4567/api/pluginInventory/list',
       'http://127.0.0.1:4567/api/agentPresets/list',
     ])

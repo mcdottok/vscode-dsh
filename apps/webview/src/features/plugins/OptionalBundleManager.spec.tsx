@@ -162,6 +162,14 @@ function mountManager(resolve: (request: FeatureRequest) => unknown = defaultRes
   return { requests, render: mounted }
 }
 
+it('keeps installed bundles visible when registry discovery fails', async () => {
+  mountManager((request) => {
+    if (request.type === 'plugin.registries.list') throw new Error('Registry unavailable')
+    return defaultResponse(request)
+  })
+  expect(await screen.findByText('Review layer')).toBeTruthy()
+})
+
 it('shows why a bundle is unavailable on the current platform', async () => {
   mountManager((request) =>
     request.type === 'plugin.bundles.list'

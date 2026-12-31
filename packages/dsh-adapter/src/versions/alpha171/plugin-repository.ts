@@ -1,6 +1,7 @@
+import { mapDisplayRows } from '../../repositories/shared/guards.js'
 import {
   AppError,
-  isPluginMetadata,
+  normalizePluginText,
   type PluginMetadata,
   type AgentPresetPluginGroup,
   type AgentPresetPluginRow,
@@ -23,7 +24,10 @@ const FIBER_PHASES: readonly string[] = ['pending', 'loading', 'active', 'failed
 export class Alpha171PluginRepository implements PluginRepository {
   public constructor(private readonly transport: DshTransport) {}
 
-  public async inventory(signal?: AbortSignal): Promise<PluginInventorySnapshot> {
+  public async inventory(
+    signal?: AbortSignal,
+    mode: 'display' | 'strict' = 'strict',
+  ): Promise<PluginInventorySnapshot> {
     const result = await this.transport.remoteRequest<unknown>('pluginInventory/list', {}, signal)
     const value = unwrapRpcResultValue<Record<string, unknown>>(result, 'pluginInventory/list')
     if (
@@ -37,12 +41,17 @@ export class Alpha171PluginRepository implements PluginRepository {
       value.agentPresets === undefined
         ? undefined
         : Array.isArray(value.agentPresets)
-          ? value.agentPresets.map(toAgentPresetPluginGroup)
+          ? mode === 'display'
+            ? mapDisplayRows(value.agentPresets, toAgentPresetPluginGroup)
+            : value.agentPresets.map(toAgentPresetPluginGroup)
           : (() => {
               throw malformedInventory()
             })()
     return {
-      entries: value.entries.map(toInventoryEntry),
+      entries:
+        mode === 'display'
+          ? mapDisplayRows(value.entries, toInventoryEntry)
+          : value.entries.map(toInventoryEntry),
       ...(typeof value.managementAvailable === 'boolean'
         ? { managementAvailable: value.managementAvailable }
         : {}),
@@ -136,11 +145,14 @@ function malformedInventory(): AppError {
 }
 
 function metadata(value: unknown): PluginMetadata {
-  if (!isPluginMetadata(value)) throw malformedInventory()
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const record = value as Record<string, unknown>
+  const title = normalizePluginText(record.title)
+  const description = normalizePluginText(record.description)
   return {
-    ...(value.title === undefined ? {} : { title: value.title }),
-    ...(value.description === undefined ? {} : { description: value.description }),
-    ...(value.icon === undefined ? {} : { icon: value.icon }),
-    ...(value.error === undefined ? {} : { error: value.error }),
+    ...(title === undefined ? {} : { title }),
+    ...(description === undefined ? {} : { description }),
+    ...(typeof record.icon === 'string' ? { icon: record.icon } : {}),
+    ...(typeof record.error === 'string' ? { error: record.error } : {}),
   }
 }

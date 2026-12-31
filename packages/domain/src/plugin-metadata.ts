@@ -1,3 +1,22 @@
+export function isPluginLocaleKey(key: string): boolean {
+  return /^[A-Za-z0-9-]{1,32}$/u.test(key) && key !== 'constructor' && key !== 'prototype'
+}
+
+/** Discard only invalid translations, preserving the fallback required by the UI. */
+export function normalizePluginText(value: unknown): PluginLocalizedText | undefined {
+  if (typeof value === 'string') return value.length <= 4096 ? value : undefined
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const translations: Record<string, string> = {}
+  let fallback: string | undefined
+  for (const [key, text] of Object.entries(value)) {
+    if (!isPluginLocaleKey(key) || typeof text !== 'string' || text.length > 4096 || !text.trim()) continue
+    translations[key] = text
+    fallback ??= text
+  }
+  if (fallback === undefined) return undefined
+  return { ...translations, en: translations.en ?? translations.zh ?? fallback }
+}
+
 /** Display-only plugin facts, with no host paths or loader configuration. */
 export type PluginLocalizedText = string | Readonly<Record<string, string> & { en: string }>
 export interface PluginMetadata {

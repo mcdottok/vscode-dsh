@@ -1308,6 +1308,22 @@ describe('RC2 Plugin Manager feature protocol', () => {
       },
     }
     expect(featureResponseSchema.safeParse(response).success).toBe(true)
+    for (const count of [30, 96, 256]) {
+      const title = {
+        en: 'Review',
+        ...Object.fromEntries(Array.from({ length: count - 1 }, (_, i) => ['x-' + i, 'Review'])),
+      }
+      expect(
+        featureResponseSchema.safeParse({
+          ...response,
+          payload: {
+            ...response.payload,
+            bundles: [{ ...bundle, title }],
+            plugins: response.payload.plugins.map((plugin) => ({ ...plugin, meta: { title } })),
+          },
+        }).success,
+      ).toBe(true)
+    }
     expect(
       featureResponseSchema.safeParse({
         ...response,

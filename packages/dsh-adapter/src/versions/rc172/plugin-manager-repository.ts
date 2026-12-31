@@ -1,5 +1,7 @@
+import { mapDisplayRows } from '../../repositories/shared/guards.js'
 import {
   AppError,
+  normalizePluginText,
   pluginInstallNotStartedError,
   type ManagedPluginEntry,
   type PluginBundleChangeResult,
@@ -7,7 +9,6 @@ import {
   type PluginBundleRepository,
   type PluginInstallCancellation,
   type PluginInstallOptions,
-  type PluginLocalizedText,
   type PluginManagerBundle,
   type PluginMetadata,
   type PluginRegistry,
@@ -82,22 +83,30 @@ export class Rc172PluginBundleRepository implements PluginBundleRepository {
   protected readonly wireProfile: PluginManagerWireProfile = {}
   public constructor(protected readonly transport: DshTransport) {}
 
-  public async listBundles(signal?: AbortSignal): Promise<readonly PluginManagerBundle[]> {
+  public async listBundles(
+    signal?: AbortSignal,
+    mode: 'display' | 'strict' = 'strict',
+  ): Promise<readonly PluginManagerBundle[]> {
     const value = unwrapRpcResultValue<unknown>(
       await this.transport.remoteRequest('pluginManager/listBundles', {}, signal),
       'pluginManager/listBundles',
     )
     if (!Array.isArray(value) || value.length > MAX_BUNDLES) throw malformed('listBundles')
-    return value.map((item) => this.mapBundleInfo(item))
+    return mode === 'display'
+      ? mapDisplayRows(value, (item) => this.mapBundleInfo(item))
+      : value.map((item) => this.mapBundleInfo(item))
   }
 
-  public async listPlugins(signal?: AbortSignal): Promise<readonly ManagedPluginEntry[]> {
+  public async listPlugins(
+    signal?: AbortSignal,
+    mode: 'display' | 'strict' = 'strict',
+  ): Promise<readonly ManagedPluginEntry[]> {
     const value = unwrapRpcResultValue<unknown>(
       await this.transport.remoteRequest('pluginManager/listPlugins', {}, signal),
       'pluginManager/listPlugins',
     )
     if (!Array.isArray(value) || value.length > MAX_PLUGINS) throw malformed('listPlugins')
-    return value.map((item) => managedPlugin(item))
+    return mode === 'display' ? mapDisplayRows(value, managedPlugin) : value.map(managedPlugin)
   }
 
   public async registries(signal?: AbortSignal): Promise<PluginRegistryCatalog> {
@@ -261,7 +270,6 @@ function bundleInfo(value: unknown, profile: PluginManagerWireProfile): PluginMa
     typeof record.optional !== 'boolean' ||
     typeof record.removable !== 'boolean' ||
     (record.version !== undefined && !isBoundedString(record.version, 128)) ||
-    (record.description !== undefined && !isBoundedString(record.description, 4_096)) ||
     !Array.isArray(record.rows) ||
     record.rows.length > 2_000 ||
     !Array.isArray(record.overrides) ||
@@ -271,12 +279,12 @@ function bundleInfo(value: unknown, profile: PluginManagerWireProfile): PluginMa
   const readOnlyReason = optionalOneOf(READ_ONLY_REASONS, record.readOnlyReason, 'bundle readOnlyReason')
   const errorCode =
     record.error === undefined ? undefined : readManagementErrorCode(record.error, 'bundle error', profile)
-  const meta = record.meta === undefined ? undefined : metadata(record.meta, 'bundle metadata')
+  const meta = record.meta === undefined ? undefined : metadata(record.meta)
   const rows = record.rows.map((item) => {
     const row = requiredRecord(item, 'bundle row')
     if (!isBoundedNonEmpty(row.rowId, 512) || !isBoundedNonEmpty(row.moduleName, 512))
       throw malformed('bundle row')
-    const rowMeta = row.meta === undefined ? undefined : metadata(row.meta, 'bundle row metadata')
+    const rowMeta = row.meta === undefined ? undefined : metadata(row.meta)
     if (row.entryId !== undefined && !isBoundedNonEmpty(row.entryId, 512))
       throw malformed('bundle row entry id')
     return {
@@ -295,7 +303,7 @@ function bundleInfo(value: unknown, profile: PluginManagerWireProfile): PluginMa
     ...(record.version === undefined ? {} : { version: record.version }),
     ...(meta?.title === undefined ? {} : { title: meta.title }),
     ...(meta?.description === undefined
-      ? record.description === undefined
+      ? !isBoundedString(record.description, 4096)
         ? {}
         : { description: record.description }
       : { description: meta.description }),
@@ -321,7 +329,7 @@ function managedPlugin(value: unknown): ManagedPluginEntry {
   )
     throw malformed('listPlugins entry')
   const readOnlyReason = optionalOneOf(READ_ONLY_REASONS, record.readOnlyReason, 'plugin readOnlyReason')
-  const meta = record.meta === undefined ? undefined : metadata(record.meta, 'plugin metadata')
+  const meta = record.meta === undefined ? undefined : metadata(record.meta)
   return {
     entryId: record.entryId,
     moduleName: record.moduleName,
@@ -332,11 +340,11 @@ function managedPlugin(value: unknown): ManagedPluginEntry {
   }
 }
 
-function metadata(value: unknown, part: string): PluginMetadata {
-  const record = requiredRecord(value, part)
-  const title = record.title === undefined ? undefined : localizedText(record.title, `${part} title`)
-  const description =
-    record.description === undefined ? undefined : localizedText(record.description, `${part} description`)
+function metadata(value: unknown): PluginMetadata {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const record = value as Record<string, unknown>
+  const title = normalizePluginText(record.title)
+  const description = normalizePluginText(record.description)
   // Only accept bounded base64 image data URLs; drop remote URLs, filesystem paths, and metadata diagnostics.
   const icon =
     typeof record.icon === 'string' &&
@@ -349,20 +357,6 @@ function metadata(value: unknown, part: string): PluginMetadata {
     ...(description === undefined ? {} : { description }),
     ...(icon === undefined ? {} : { icon }),
   }
-}
-
-function localizedText(value: unknown, part: string): PluginLocalizedText {
-  if (isBoundedString(value, 4_096)) return value
-  const record = requiredRecord(value, part)
-  const entries = Object.entries(record)
-  if (
-    entries.length === 0 ||
-    entries.length > 16 ||
-    typeof record.en !== 'string' ||
-    !entries.every(([locale, text]) => /^[A-Za-z0-9-]{1,32}$/u.test(locale) && isBoundedString(text, 4_096))
-  )
-    throw malformed(part)
-  return Object.fromEntries(entries) as Readonly<Record<string, string> & { en: string }>
 }
 
 function inspection(value: unknown): PluginSpecInspection {

@@ -328,7 +328,7 @@ export interface CommandRepository {
  * the deployment, never toggled from a client.
  */
 export interface PluginRepository {
-  inventory(signal?: AbortSignal): Promise<PluginInventorySnapshot>
+  inventory(signal?: AbortSignal, mode?: 'display' | 'strict'): Promise<PluginInventorySnapshot>
 }
 
 export interface PresetRepository {

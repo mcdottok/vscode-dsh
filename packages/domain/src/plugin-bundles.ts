@@ -292,8 +292,9 @@ export interface CostMeterSummary {
 /** Complete RC2 Plugin Manager boundary. Older DSH adapters do not expose it. */
 export interface PluginBundleRepository {
   readCostMeter?(signal?: AbortSignal): Promise<CostMeterSummary | null>
-  listBundles(signal?: AbortSignal): Promise<readonly PluginManagerBundle[]>
-  listPlugins(signal?: AbortSignal): Promise<readonly ManagedPluginEntry[]>
+  /** Only display reads may omit individual malformed rows. Mutation checks use strict reads. */
+  listBundles(signal?: AbortSignal, mode?: 'display' | 'strict'): Promise<readonly PluginManagerBundle[]>
+  listPlugins(signal?: AbortSignal, mode?: 'display' | 'strict'): Promise<readonly ManagedPluginEntry[]>
   registries(signal?: AbortSignal): Promise<PluginRegistryCatalog>
   inspect(spec: string, registry?: PluginRegistry, signal?: AbortSignal): Promise<PluginSpecInspection>
   /**

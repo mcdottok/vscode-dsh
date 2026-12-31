@@ -1,3 +1,4 @@
+import { isPluginLocaleKey } from '@dsh-vscode/domain'
 import { z } from 'zod'
 import { safeLabel } from './feature-shared.js'
 
@@ -8,7 +9,7 @@ export const pluginBundleTextSchema = z.union([
     .catchall(z.string().max(4_096))
     .superRefine((value, context) => {
       const entries = Object.entries(value)
-      if (entries.length > 16 || !entries.every(([locale]) => /^[A-Za-z0-9-]{1,32}$/u.test(locale)))
+      if (!entries.every(([locale]) => isPluginLocaleKey(locale)))
         context.addIssue({ code: 'custom', message: 'Localized bundle text has invalid locale keys.' })
     }),
 ])

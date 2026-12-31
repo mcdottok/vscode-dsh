@@ -172,6 +172,8 @@ describe('PluginBundleUseCases', () => {
     })
     expect(services.mocks.listBundles).toHaveBeenCalledOnce()
     expect(services.mocks.listPlugins).toHaveBeenCalledOnce()
+    expect(services.mocks.listBundles).toHaveBeenCalledWith(undefined, 'display')
+    expect(services.mocks.listPlugins).toHaveBeenCalledWith(undefined, 'display')
 
     const unavailable = useCases({ available: false })
     await expect(unavailable.useCases.list()).resolves.toEqual({ available: false, bundles: [], plugins: [] })

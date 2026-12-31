@@ -240,11 +240,13 @@ export function OptionalBundleManager(props: OptionalBundleManagerProps): ReactE
     let current = true
     void Promise.all([
       props.featureRequest<unknown>({ type: 'plugin.bundles.list', requestId: newRequestId(), payload: {} }),
-      props.featureRequest<unknown>({
-        type: 'plugin.registries.list',
-        requestId: newRequestId(),
-        payload: {},
-      }),
+      props
+        .featureRequest<unknown>({
+          type: 'plugin.registries.list',
+          requestId: newRequestId(),
+          payload: {},
+        })
+        .catch(() => undefined),
     ])
       .then(([rawCatalog, rawRegistries]) => {
         if (!current) return
@@ -278,15 +280,18 @@ export function OptionalBundleManager(props: OptionalBundleManagerProps): ReactE
           const live = installed.get(result.bundle ?? result.name)
           return live?.version === to || isNewerSemver(live?.version, to) ? undefined : previous
         })
-        const registries = registriesOf(rawRegistries)
-        setRegistryView((previous) => ({
-          catalog: registries,
-          selected:
-            previous.selected === CUSTOM_REGISTRY
-              ? previous.selected
-              : registryValue(registries?.registry ?? null),
-          custom: previous.custom,
-        }))
+        // A failed registry refresh must not silently replace the user's selected source.
+        if (rawRegistries !== undefined) {
+          const registries = registriesOf(rawRegistries)
+          setRegistryView((previous) => ({
+            catalog: registries,
+            selected:
+              previous.selected === CUSTOM_REGISTRY
+                ? previous.selected
+                : registryValue(registries?.registry ?? null),
+            custom: previous.custom,
+          }))
+        }
         setCatalogLoadState({ revision: props.revision, refreshToken, status: 'ready' })
       })
       .catch(() => {

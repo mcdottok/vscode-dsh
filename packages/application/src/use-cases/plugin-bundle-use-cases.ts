@@ -39,8 +39,8 @@ export class PluginBundleUseCases {
     const repository = await this.availableRepository(signal, false)
     if (repository === undefined) return { available: false, bundles: [], plugins: [] }
     const [bundles, plugins] = await Promise.all([
-      repository.listBundles(signal),
-      repository.listPlugins(signal),
+      repository.listBundles(signal, 'display'),
+      repository.listPlugins(signal, 'display'),
     ])
     signal?.throwIfAborted()
     return {
@@ -340,7 +340,7 @@ export class PluginBundleUseCases {
       if (required) throw unavailable('Plugin management is not supported by this DSH version.')
       return undefined
     }
-    const inventory = await this.backend.plugins.inventory(signal)
+    const inventory = await this.backend.plugins.inventory(signal, required ? 'strict' : 'display')
     signal?.throwIfAborted()
     if (inventory.managementAvailable !== true) {
       if (required) throw unavailable('DSH did not report an available profile Plugin Manager.')

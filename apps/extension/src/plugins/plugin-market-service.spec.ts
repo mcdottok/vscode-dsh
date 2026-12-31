@@ -38,7 +38,11 @@ describe('PluginMarketService', () => {
           version: '0.1.219',
           author: 'ranxianglei',
           category: 'developer-tools',
-          description: { en: 'Context compression plugin', 'zh-CN': '上下文压缩插件' },
+          description: {
+            ...Object.fromEntries(Array.from({ length: 94 }, (_, i) => ['x-' + i, 'Translation'])),
+            en: 'Context compression plugin',
+            'zh-CN': '上下文压缩插件',
+          },
           downloads: 4_000_000,
           stars: 9_400,
           url: 'https://github.com/ranxianglei/billion-context',
@@ -74,6 +78,10 @@ describe('PluginMarketService', () => {
     const popular = await service.search({ sort: 'popular', limit: 10 })
     expect(popular.available).toBe(true)
     expect(popular.totalCatalog).toBe(2)
+    expect(popular.items[1]?.description).toMatchObject({
+      en: 'Context compression plugin',
+      'zh-CN': '上下文压缩插件',
+    })
     expect(popular.items.map((item) => item.name)).toEqual(['dsh-mobile-plugin', 'billion-context'])
     // Non-HTTPS homepage URLs are stripped.
     expect(popular.items[0]?.homepageUrl).toBeUndefined()

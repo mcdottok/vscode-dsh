@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, open, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createGunzip } from 'node:zlib'
-import { pluginMarketKey } from '@dsh-vscode/domain'
+import { isPluginLocaleKey, pluginMarketKey } from '@dsh-vscode/domain'
 import type {
   PluginLocalizedText,
   PluginMarketCategory,
@@ -1031,8 +1031,7 @@ function parseLocalizedText(value: unknown): PluginLocalizedText | undefined {
   if (record === undefined) return undefined
   const entries: [string, string][] = []
   for (const [locale, rawText] of Object.entries(record)) {
-    if (entries.length >= 16) break
-    if (!/^[A-Za-z0-9-]{1,32}$/u.test(locale)) continue
+    if (!isPluginLocaleKey(locale)) continue
     const text = cleanBounded(rawText, 4_096)
     if (text !== undefined) entries.push([locale, text])
   }

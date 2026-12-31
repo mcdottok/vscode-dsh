@@ -30,6 +30,63 @@ const bundle = {
 }
 
 describe('RC2 Plugin Manager repository', () => {
+  it.each([30, 96, 256])('checks %i translations in both plugin catalogs', async (count) => {
+    const title = {
+      en: 'Review',
+      ...Object.fromEntries(Array.from({ length: count - 1 }, (_, i) => ['x-' + i, 'Review'])),
+    }
+    const meta = { title }
+    const plugin = { entryId: 'review', moduleName: 'review', enabled: true, fiberPhase: null, meta }
+    const fixture = repository({
+      'pluginManager/listBundles': { ok: true, value: [bundle, { ...bundle, name: 'translated', meta }] },
+      'pluginManager/listPlugins': { ok: true, value: [plugin] },
+    })
+    await expect(fixture.repository.listBundles()).resolves.toMatchObject([{ name: bundle.name }, { title }])
+    await expect(fixture.repository.listPlugins()).resolves.toMatchObject([{ meta }])
+  })
+
+  it('keeps healthy translations and drops only malformed display data', async () => {
+    const meta = {
+      title: { en: false, zh: '审查', 'bad key': 'bad', fr: 'X'.repeat(4097) },
+      description: null,
+    }
+    const fixture = repository({
+      'pluginManager/listBundles': {
+        ok: true,
+        value: [
+          { ...bundle, meta, description: 123 },
+          { ...bundle, meta: false },
+        ],
+      },
+      'pluginManager/listPlugins': {
+        ok: true,
+        value: [{ entryId: 'a', moduleName: 'review', enabled: true, fiberPhase: null, meta }],
+      },
+    })
+    const title = { en: '审查', zh: '审查' }
+    const rows = await fixture.repository.listBundles()
+    expect(rows[0]?.title).toEqual(title)
+    expect(rows[0]?.description).toBeUndefined()
+    expect(rows[1]?.title).toBeUndefined()
+    expect((await fixture.repository.listPlugins())[0]?.meta).toEqual({ title })
+  })
+
+  it('isolates invalid entries only for display and never converts a broken catalog to empty', async () => {
+    const plugin = { entryId: 'a', moduleName: 'review', enabled: true, fiberPhase: null }
+    const { repository: repo } = repository({
+      'pluginManager/listBundles': { ok: true, value: [null, bundle] },
+      'pluginManager/listPlugins': { ok: true, value: [plugin, { ...plugin, readOnlyReason: 'unknown' }] },
+    })
+    await expect(repo.listBundles(undefined, 'display')).resolves.toMatchObject([{ name: bundle.name }])
+    await expect(repo.listPlugins(undefined, 'display')).resolves.toEqual([plugin])
+    await expect(repo.listBundles()).rejects.toMatchObject({ code: 'PROTOCOL_ERROR' })
+    await expect(repo.listPlugins()).rejects.toMatchObject({ code: 'PROTOCOL_ERROR' })
+    const corrupt = repository({ 'pluginManager/listBundles': { ok: true, value: [null] } })
+    await expect(corrupt.repository.listBundles(undefined, 'display')).rejects.toMatchObject({
+      code: 'PROTOCOL_ERROR',
+    })
+  })
+
   it('uses the pinned list Remotes and projects bundles/plugins without remote metadata diagnostics', async () => {
     const fixture = repository({
       'pluginManager/listBundles': { ok: true, value: [bundle] },
