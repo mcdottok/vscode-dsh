@@ -8,6 +8,25 @@ import { requestId } from './ids.js'
 import { installTranscript, installTranscriptPrepends, parseTranscript } from './transcript-state.js'
 import type { AppState, StateSetter } from './types.js'
 
+// A turn can span several bounded windows. A batch containing only folded
+// work and its prompt can otherwise leave the same reply at the top.
+function needsEarlierReply(page: TranscriptWindow, before: number | undefined): boolean {
+  if (
+    page.delivery !== 'prepend' ||
+    !page.hasMore ||
+    before === undefined ||
+    page.beforeSequence === undefined ||
+    page.beforeSequence >= before
+  )
+    return false
+  let prompts = 0
+  for (const node of page.nodes) {
+    if (node.kind === 'assistant-message' && node.markdown.trim() !== '') return false
+    if (node.kind === 'user-message' && ++prompts > 1) return false
+  }
+  return true
+}
+
 /** The Host prepends older rows; the renderer installs its authoritative window. */
 export function createHistoryActions(deps: {
   readonly client: ProtocolClient
@@ -87,6 +106,7 @@ export function createHistoryActions(deps: {
       deps.getState().connectionEpoch === epoch &&
       deps.getOpenVersion?.() === openVersion
     const read = async (): Promise<void> => {
+      let pending: TranscriptWindow | undefined
       try {
         let cursor = window
         let beforeSequence = state.historyBeforeSequence
@@ -107,6 +127,26 @@ export function createHistoryActions(deps: {
           }
           if (!isCurrent()) return
           const next = parseTranscript(result)
+          if (next.sessionId !== window.sessionId) return
+          if (attempt === 0 && needsEarlierReply(next, beforeSequence)) {
+            pending = next
+            cursor = next
+            beforeSequence = next.beforeSequence
+            continue
+          }
+          if (pending !== undefined) {
+            if (
+              next.delivery !== 'prepend' ||
+              (beforeSequence !== undefined &&
+                next.beforeSequence !== undefined &&
+                next.beforeSequence >= beforeSequence)
+            )
+              return
+            const pages = [pending, next]
+            pending = undefined
+            deps.setState((current) => installTranscriptPrepends(current, pages))
+            return
+          }
           const retry =
             attempt === 0 &&
             next.hasMore &&
@@ -121,6 +161,11 @@ export function createHistoryActions(deps: {
           beforeSequence = next.beforeSequence
         }
       } finally {
+        // Keep the successful first batch even if the extra read fails. A
+        // superseded read must never publish into a jump or a reopened session.
+        const partial = pending
+        if (partial !== undefined && isCurrent())
+          deps.setState((current) => installTranscriptPrepends(current, [partial]))
         finishHistoryRead(requestGeneration)
       }
     }

@@ -254,6 +254,53 @@ describe('Webview installs Host windows', () => {
     }
   })
 
+  it.each([false, true])(
+    'reads through a folded turn and keeps its prompt on follow-up failure (%s)',
+    async (fail) => {
+      const client = new Client()
+      const first = {
+        ...window('s', 2),
+        delivery: 'prepend',
+        beforeSequence: 3,
+        nodes: [
+          { kind: 'user-message', id: 'prompt', markdown: 'OK' },
+          { kind: 'reasoning', id: 'thought', markdown: 'work', streaming: false },
+        ],
+      }
+      const second = {
+        ...window('s', 3),
+        delivery: 'prepend',
+        beforeSequence: 1,
+        nodes: [{ kind: 'assistant-message', id: 'earlier', markdown: 'Earlier answer', streaming: false }],
+      }
+      client.navigate = (_direction, _id, revision) => {
+        if (revision === 1) return Promise.resolve(first)
+        if (fail) return Promise.reject(new Error('read failed'))
+        return Promise.resolve(second)
+      }
+      const store = createAppStore(client as unknown as ProtocolClient)
+      try {
+        await store.openSession('s')
+        if (fail) await expect(store.loadOlderHistory()).rejects.toThrow('read failed')
+        else await store.loadOlderHistory()
+        expect(
+          client.requests
+            .filter((r) => r.type === 'session.transcript.navigate')
+            .map((r) => r.payload.beforeSequence),
+        ).toEqual([5, 3])
+        expect(store.timeline.nodes.map((n) => n.id)).toEqual([
+          ...(fail ? [] : ['earlier']),
+          'prompt',
+          'thought',
+          'reply-s',
+        ])
+        expect(store.getState().historyBeforeSequence).toBe(fail ? 3 : 1)
+        expect(store.historyLoading).toBe(false)
+      } finally {
+        store.dispose()
+      }
+    },
+  )
   it('keeps an entire loaded conversation visible across bounded history batches and live updates', async () => {
     const client = new Client()
     client.open = (id) =>

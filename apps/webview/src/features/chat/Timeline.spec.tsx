@@ -1777,6 +1777,39 @@ describe('Timeline', () => {
     expect(loadOlder).toHaveBeenCalledTimes(1)
   })
 
+  it('continues paging on upward wheels without scroll events after a page leaves the reader at the top', async () => {
+    const loadOlder = vi.fn(() => Promise.resolve())
+    const nodes = [{ kind: 'user-message', id: 'current', markdown: 'Current' }] as const
+    const props = {
+      sessionId: 'top',
+      nodes,
+      streaming: false,
+      hasMoreHistory: true,
+      onLoadOlderHistory: loadOlder,
+    }
+    const view = render(<Timeline {...props} historyBeforeSequence={90} />)
+    const timeline = screen.getByRole('region', { name: 'Conversation timeline' })
+    Object.defineProperty(timeline, 'scrollHeight', { configurable: true, value: 1000 })
+    Object.defineProperty(timeline, 'clientHeight', { configurable: true, value: 300 })
+    timeline.scrollTop = 700
+    fireEvent.wheel(timeline, { deltaY: -700 })
+    timeline.scrollTop = 0
+    fireEvent.scroll(timeline)
+    expect(loadOlder).toHaveBeenCalledOnce()
+    for (const [index, before] of [60, 30].entries()) {
+      await act(async () => {
+        await Promise.resolve()
+      })
+      view.rerender(<Timeline {...props} historyBeforeSequence={before} />)
+      expect(timeline.scrollTop).toBe(0)
+      fireEvent.wheel(timeline, { deltaY: 30 })
+      fireEvent.wheel(timeline, { deltaY: -30, ctrlKey: true })
+      expect(loadOlder).toHaveBeenCalledTimes(index + 1)
+      for (let i = 0; i < 4; i++) fireEvent.wheel(timeline, { deltaY: -30 })
+      expect(loadOlder).toHaveBeenCalledTimes(index + 2)
+    }
+  })
+
   it('keeps the top anchor when wheel input continues at the boundary during an automatic page load', () => {
     const current = { kind: 'user-message', id: 'current', markdown: 'Current' } as const
     const earlier = { kind: 'user-message', id: 'earlier', markdown: 'Earlier' } as const

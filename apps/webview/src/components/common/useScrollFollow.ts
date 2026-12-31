@@ -54,6 +54,8 @@ export interface ScrollFollowOptions {
   readonly autoFollow?: boolean
   /** Attach scroll listeners when a disclosure mounts its viewport. */
   readonly viewportOpen?: boolean
+  /** An upward wheel at the top may never produce a scroll event. */
+  readonly onWheelAtTop?: () => void
 }
 
 /** A reader position captured before a history prepend or layout change. */
@@ -779,6 +781,7 @@ export function useScrollFollow(options: ScrollFollowOptions): ScrollFollowResul
       }
       return false
     }
+    const onWheelAtTop = options.onWheelAtTop
     const onWheel = (event: WheelEvent): void => {
       if (event.defaultPrevented || event.ctrlKey || event.shiftKey) return
       const { deltaX, deltaY } = event
@@ -786,8 +789,9 @@ export function useScrollFollow(options: ScrollFollowOptions): ScrollFollowResul
       if (nestedScrollConsumes(event.target, deltaY)) return
       // Leave wheel movement and chaining to the browser. The scroll event
       // determines whether this viewport should keep following its own tail.
-      if (element.scrollHeight - element.clientHeight > 1)
-        armUserScrollLock(true, deltaY < 0 && element.scrollTop <= 0)
+      const atTop = deltaY < 0 && element.scrollTop <= 0
+      if (element.scrollHeight - element.clientHeight > 1) armUserScrollLock(true, atTop)
+      if (atTop) onWheelAtTop?.()
     }
     const onPointerDown = (event: PointerEvent): void => {
       // Scrollbar dragging and native middle-button autoscroll both begin
@@ -933,6 +937,7 @@ export function useScrollFollow(options: ScrollFollowOptions): ScrollFollowResul
     autoFollow,
     clearUserScrollLock,
     options.keyboardNavigation,
+    options.onWheelAtTop,
     options.viewportOpen,
     scheduleScrollToLatest,
     scrollToLatest,

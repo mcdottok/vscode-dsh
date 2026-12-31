@@ -170,6 +170,8 @@ export const Timeline = memo(function Timeline(props: TimelineProps): ReactEleme
     },
     [props.sessionId],
   )
+  const wheelAtTopRef = useRef<(() => void) | undefined>(undefined)
+  const onWheelAtTop = useCallback((): void => wheelAtTopRef.current?.(), [])
   const olderHistoryRequestRef = useRef<{ readonly sessionId: string } | undefined>(undefined)
   useLayoutEffect(() => {
     prependAnchorRef.current = undefined
@@ -477,6 +479,7 @@ export const Timeline = memo(function Timeline(props: TimelineProps): ReactEleme
     layoutMeasurementsActive: virtualizeTimeline,
     smoothTailGrowth: props.streaming || running || keepsTail,
     keyboardNavigation: true,
+    onWheelAtTop,
   })
   useLayoutEffect(() => {
     const probe = scrollbarProbeRef.current
@@ -1042,6 +1045,9 @@ export const Timeline = memo(function Timeline(props: TimelineProps): ReactEleme
       if (olderHistoryRequestRef.current === request) olderHistoryRequestRef.current = undefined
     })
   }, [captureHistoryAnchor, hasMoreHistory, loadingOlderHistory, onLoadOlderHistory, props.sessionId])
+  useLayoutEffect(() => {
+    wheelAtTopRef.current = props.pagedHistory === true ? undefined : loadOlderHistory
+  }, [loadOlderHistory, props.pagedHistory])
   const handleScroll = useCallback((): void => {
     const element = scrollRef.current
     if (element === null || !isUserScrollActive()) return
