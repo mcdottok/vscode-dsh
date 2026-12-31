@@ -1,3 +1,22 @@
+import { AppError } from '@dsh-vscode/domain'
+
+/** Only for independent rows in a display list. Never hide a wholly corrupt
+ * response, control-flow errors, or a failed operation behind an empty list. */
+export function mapDisplayRows<T>(rows: readonly unknown[], project: (row: unknown) => T): T[] {
+  const result: T[] = []
+  let firstFailure: AppError | undefined
+  for (const row of rows) {
+    try {
+      result.push(project(row))
+    } catch (error) {
+      if (!(error instanceof AppError && error.code === 'PROTOCOL_ERROR')) throw error
+      firstFailure ??= error
+    }
+  }
+  if (!result.length && firstFailure) throw firstFailure
+  return result
+}
+
 /** Shared response guards used by version-neutral repositories and mappers. */
 export type ProjectionBlock = {
   readonly asOfSeq: number

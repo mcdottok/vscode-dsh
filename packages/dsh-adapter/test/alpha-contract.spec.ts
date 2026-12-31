@@ -190,6 +190,30 @@ describe('DSH 0.1.2-alpha.1 Connection/Gateway contract', () => {
     await transport.close()
   })
 
+  it('skips side chats while preserving session order and pagination on fresh connections', async () => {
+    const main = { sessionId: 'main', updatedAt: 1, running: false, blank: false }
+    const side = { ...main, sessionId: 'side', parentSessionId: 'main', origin: 'side' }
+    const child = { ...main, sessionId: 'child', parentSessionId: 'main', origin: 'subagent' }
+    for (const items of [
+      [null, main, side, { ...side, origin: 'future' }, { sessionId: '' }, child],
+      [side],
+    ]) {
+      const transport = client(
+        vi.fn((_input: RequestInfo | URL, init?: RequestInit) =>
+          Promise.resolve(response(init, { items, nextCursor: 'more' })),
+        ),
+      )
+      try {
+        await expect(callRpc(transport, 'session.list', {})).resolves.toMatchObject({
+          items: items.length === 1 ? [] : [main, child],
+          nextCursor: 'more',
+        })
+      } finally {
+        await transport.close()
+      }
+    }
+  })
+
   it('projects alpha list titles from the upstream cwd fallback without replacing explicit titles', async () => {
     const fetch = vi.fn((_input: RequestInfo | URL, init?: RequestInit) =>
       Promise.resolve(
@@ -1833,6 +1857,40 @@ describe('DSH 0.1.2-alpha.1 Connection/Gateway contract', () => {
 
     await expect(next).rejects.toMatchObject({ code: 'PROTOCOL_ERROR' })
     await transport.close()
+  })
+
+  it('keeps the same stream alive across unsupported origins and still rejects invalid origin types', async () => {
+    FakeWebSocket.instances.length = 0
+    const transport = client(
+      vi.fn((_input: RequestInfo | URL, init?: RequestInit) => Promise.resolve(response(init, undefined))),
+    )
+    const iterator = transport.openEventStream(new AbortController().signal)[Symbol.asyncIterator]()
+    try {
+      const next = iterator.next()
+      const socket = await waitForSocket()
+      socket.open()
+      await waitForSent(socket, 1)
+      socket.message(
+        streamItem(socket, { type: 'ready', clientId: 'client-1', host: { home: '/home/test' } }),
+      )
+      const add = (summary: unknown): void =>
+        socket.message(streamItem(socket, { type: 'emit', event: 'api-session/added', args: [summary] }))
+      const main = { sessionId: 'main', blank: false }
+      const child = { sessionId: 'child', parentSessionId: 'main', blank: false, origin: 'subagent' }
+      add({ ...child, sessionId: 'side', origin: 'side' })
+      add({ sessionId: 'future', origin: 'future' })
+      add(main)
+      add(child)
+      await expect(next).resolves.toMatchObject({ value: { type: 'host/session-added', ...main } })
+      await expect(iterator.next()).resolves.toMatchObject({
+        value: { type: 'host/session-added', ...child },
+      })
+      const invalid = iterator.next()
+      add({ ...child, origin: 42 })
+      await expect(invalid).rejects.toMatchObject({ code: 'PROTOCOL_ERROR' })
+    } finally {
+      await transport.close()
+    }
   })
 
   it('rejects an api-session/added event that omits the required blank bit', async () => {

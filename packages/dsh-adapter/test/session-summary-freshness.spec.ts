@@ -107,6 +107,22 @@ function deferred(): { readonly promise: Promise<unknown>; readonly resolve: (va
 }
 
 describe('Session summary freshness', () => {
+  it('isolates broken summaries without losing pagination or reporting a corrupt page as empty', async () => {
+    const { repository, listed, replies } = fixture()
+    const invalid = [
+      null,
+      { ...listed, sessionId: 'bad-date', updatedAt: 1e30 },
+      { ...listed, sessionId: 'bad-created', createdAt: 1e30 },
+      { ...listed, sessionId: 'bad-projection', projections: 42 },
+    ]
+    replies.list = () => Promise.resolve({ items: [...invalid, listed], nextCursor: 'more' })
+    await expect(repository.list()).resolves.toMatchObject({ items: [{ id: SESSION }], nextCursor: 'more' })
+    replies.list = () => Promise.resolve({ items: invalid })
+    await expect(repository.list()).rejects.toMatchObject({ code: 'PROTOCOL_ERROR' })
+    replies.list = () => Promise.resolve({ items: [listed], nextCursor: 42 })
+    await expect(repository.list()).rejects.toMatchObject({ code: 'PROTOCOL_ERROR' })
+  })
+
   it.each([false, true])('reads durable summary fields with cached list=%s', async (cached) => {
     const { repository, calls } = fixture()
     if (cached) await repository.list()

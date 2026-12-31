@@ -26,7 +26,7 @@ import { callRpc, unavailable } from '../versions/rc6/rpc.js'
 import { rc6Mapper } from '../versions/rc6/mapper.js'
 import { permissionPresetIds } from '../projection/agent.js'
 import type { Rc6WorkspaceRepository } from './workspace-repository.js'
-import { recordOrUndefined } from './shared/guards.js'
+import { mapDisplayRows, recordOrUndefined } from './shared/guards.js'
 import {
   decodeBase64Payload,
   isSupportedImageMimeType,
@@ -231,13 +231,12 @@ export class Rc6SessionRepository implements SessionRepository {
       options?.workspaceSnapshot ?? this.workspaceRepository?.listWithArchiveState(signal),
     ])
     const list = requiredRecord(value, 'session list')
-    if (
-      !Array.isArray(list.items) ||
-      !list.items.every(validSessionSummaryResponse) ||
-      (list.nextCursor !== undefined && typeof list.nextCursor !== 'string')
-    )
+    if (!Array.isArray(list.items) || (list.nextCursor !== undefined && typeof list.nextCursor !== 'string'))
       throw malformedSessionResponse('session list')
-    let items = list.items.map((item) => this.mapSessionSummary(item))
+    let items = mapDisplayRows(list.items, (item) => {
+      if (!validSessionSummaryResponse(item)) throw malformedSessionResponse('session list')
+      return this.mapSessionSummary(item)
+    })
     let archivedSessionIds: ReadonlySet<string> | undefined
     if (workspaceSnapshot !== undefined) {
       const workspaces = workspaceSnapshot.items

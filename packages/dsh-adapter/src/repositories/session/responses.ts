@@ -56,7 +56,8 @@ export function validSessionSummaryResponse(value: unknown): boolean {
     typeof record.sessionId === 'string' &&
     record.sessionId.trim() !== '' &&
     typeof record.updatedAt === 'number' &&
-    Number.isFinite(record.updatedAt) &&
+    Number.isFinite(new Date(record.updatedAt).getTime()) &&
+    (typeof record.createdAt !== 'number' || Number.isFinite(new Date(record.createdAt).getTime())) &&
     record.updatedAt >= 0 &&
     typeof record.running === 'boolean' &&
     typeof record.blank === 'boolean' &&

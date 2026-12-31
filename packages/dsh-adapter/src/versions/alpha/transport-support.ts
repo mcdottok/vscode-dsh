@@ -8,6 +8,7 @@ import {
   recordOrUndefined,
   type AlphaErrorCodeNormalizer,
 } from './remote-mux.js'
+import { unsupportedSessionOrigin } from './session-wire.js'
 
 export type AlphaSuccess = { readonly ok: true; readonly value?: unknown }
 export type AlphaFailure = {
@@ -30,6 +31,7 @@ export function mapEmit(
   switch (event) {
     case 'api-session/added': {
       const summary = recordOrUndefined(args[0])
+      if (args.length === 1 && unsupportedSessionOrigin(summary?.origin)) return []
       if (
         args.length !== 1 ||
         summary === undefined ||

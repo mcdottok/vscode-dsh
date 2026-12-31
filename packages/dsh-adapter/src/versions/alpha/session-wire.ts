@@ -21,23 +21,33 @@ import {
   validAlpha171SessionSnapshot,
 } from '../alpha171/session-wire.js'
 
+// Unknown named origins (including Desktop side chats) have their own lifecycle.
+// Never project them as ordinary sessions, including during version probing.
+export function unsupportedSessionOrigin(origin: unknown): boolean {
+  return typeof origin === 'string' && origin.trim() !== '' && origin !== 'subagent'
+}
+
 export function alphaSessionList(value: unknown): unknown {
   const record = recordOrUndefined(value)
   if (record === undefined || !Array.isArray(record.items))
     throw new Error('session list is not an object with items')
-  return {
-    ...record,
-    items: record.items.map((entry) => {
-      const item = recordOrUndefined(entry)
-      if (item === undefined || typeof item.sessionId !== 'string' || item.sessionId.trim() === '')
-        throw new Error('session list item is malformed')
-      if (hasDefinedAlphaTitle(item)) return item
-      return {
-        ...item,
-        title: workspaceTitleFromPath(item.cwd) ?? item.sessionId,
-      }
-    }),
+  const items: Record<string, unknown>[] = []
+  let malformed = false
+  for (const entry of record.items) {
+    const item = recordOrUndefined(entry)
+    if (item === undefined || typeof item.sessionId !== 'string' || item.sessionId.trim() === '') {
+      malformed = true
+      continue
+    }
+    if (unsupportedSessionOrigin(item.origin)) continue
+    items.push(
+      hasDefinedAlphaTitle(item)
+        ? item
+        : { ...item, title: workspaceTitleFromPath(item.cwd) ?? item.sessionId },
+    )
   }
+  if (malformed && !items.length) throw new Error('session list item is malformed')
+  return { ...record, items }
 }
 
 function normalizeV4Event(
