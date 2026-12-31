@@ -5,17 +5,18 @@ import { useI18n } from '../../i18n.js'
 
 export interface AppErrorBoundaryProps {
   readonly children: ReactNode
+  readonly section?: 'message' | 'plugins'
 }
 
 interface AppErrorBoundaryState {
-  readonly error: Error | undefined
+  readonly failed: boolean
 }
 
 export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorBoundaryState> {
-  public override state: AppErrorBoundaryState = { error: undefined }
+  public override state: AppErrorBoundaryState = { failed: false }
 
-  public static getDerivedStateFromError(error: Error): AppErrorBoundaryState {
-    return { error }
+  public static getDerivedStateFromError(): AppErrorBoundaryState {
+    return { failed: true }
   }
 
   public override componentDidCatch(_error: Error, _info: ErrorInfo): void {
@@ -24,9 +25,29 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
   }
 
   public override render(): ReactNode {
-    if (this.state.error === undefined) return this.props.children
+    if (!this.state.failed) return this.props.children
+    if (this.props.section)
+      return <SectionFallback section={this.props.section} onRetry={() => this.setState({ failed: false })} />
     return <ErrorFallback />
   }
+}
+
+function SectionFallback({
+  section,
+  onRetry,
+}: {
+  readonly section: 'message' | 'plugins'
+  readonly onRetry: () => void
+}): ReactNode {
+  const { t } = useI18n()
+  return (
+    <div role="alert">
+      {section === 'message' ? t('errorBoundary.message') : t('errorBoundary.plugins')}{' '}
+      <button type="button" onClick={onRetry}>
+        {t('errorBoundary.retry')}
+      </button>
+    </div>
+  )
 }
 
 function ErrorFallback(): ReactNode {

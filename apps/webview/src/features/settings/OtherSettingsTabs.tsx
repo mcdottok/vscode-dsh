@@ -3,6 +3,7 @@ import type { Dispatch, ReactElement, RefObject, SetStateAction } from 'react'
 import type { Translate } from '../../i18n.js'
 import { Icon } from '../../ui/Icon.js'
 import { PluginInventory } from '../plugins/PluginInventory.js'
+import { AppErrorBoundary } from '../errors/AppErrorBoundary.js'
 import { OptionalBundleManager } from '../plugins/OptionalBundleManager.js'
 import { PluginConfiguration } from '../plugins/PluginConfiguration.js'
 import { BuiltinPluginConfigs } from '../plugins/BuiltinPluginConfigs.js'
@@ -125,32 +126,34 @@ export function PluginsSettingsTab({
       aria-label={t('settings.pluginsAria')}
     >
       {props.featureRequest === undefined ? null : (
-        <OptionalBundleManager
-          defaultExpanded
-          builtinConfigSection={builtinConfigs}
-          onLoadPresetRoster={props.onLoadPresetRoster}
-          {...(props.onStartCreatorDraft === undefined
-            ? {}
-            : { onStartCreatorDraft: props.onStartCreatorDraft })}
-          revision={props.pluginInventoryRevision ?? 0}
-          {...(props.pluginInstallProgress === undefined
-            ? {}
-            : { installProgress: props.pluginInstallProgress })}
-          {...(props.pluginInstallOperation === undefined
-            ? {}
-            : { installOperation: props.pluginInstallOperation })}
-          {...(props.onStartPluginInstall === undefined
-            ? {}
-            : { onStartInstall: props.onStartPluginInstall })}
-          {...(props.onCancelPluginInstall === undefined
-            ? {}
-            : { onCancelInstall: props.onCancelPluginInstall })}
-          {...(props.onRecoverPluginInstall === undefined
-            ? {}
-            : { onRecoverInstall: props.onRecoverPluginInstall })}
-          {...(restartDshAvailable ? { onRestartDsh: onRequestRestartDsh, restartDshBusy } : {})}
-          featureRequest={props.featureRequest}
-        />
+        <AppErrorBoundary section="plugins">
+          <OptionalBundleManager
+            defaultExpanded
+            builtinConfigSection={builtinConfigs}
+            onLoadPresetRoster={props.onLoadPresetRoster}
+            {...(props.onStartCreatorDraft === undefined
+              ? {}
+              : { onStartCreatorDraft: props.onStartCreatorDraft })}
+            revision={props.pluginInventoryRevision ?? 0}
+            {...(props.pluginInstallProgress === undefined
+              ? {}
+              : { installProgress: props.pluginInstallProgress })}
+            {...(props.pluginInstallOperation === undefined
+              ? {}
+              : { installOperation: props.pluginInstallOperation })}
+            {...(props.onStartPluginInstall === undefined
+              ? {}
+              : { onStartInstall: props.onStartPluginInstall })}
+            {...(props.onCancelPluginInstall === undefined
+              ? {}
+              : { onCancelInstall: props.onCancelPluginInstall })}
+            {...(props.onRecoverPluginInstall === undefined
+              ? {}
+              : { onRecoverInstall: props.onRecoverPluginInstall })}
+            {...(restartDshAvailable ? { onRestartDsh: onRequestRestartDsh, restartDshBusy } : {})}
+            featureRequest={props.featureRequest}
+          />
+        </AppErrorBoundary>
       )}
       <details
         className="dsh-plugin-advanced"

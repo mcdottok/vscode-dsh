@@ -50,6 +50,7 @@ import {
 } from './timeline-shared.js'
 import { StreamingActivity } from './StreamingActivity.js'
 import { CompactionSummaryDialog, renderAnswerActions } from './timeline-renderers.js'
+import { AppErrorBoundary } from '../errors/AppErrorBoundary.js'
 import { TimelineRow } from './TimelineRow.js'
 import { ToolLinkErrorDialog } from './ToolLinkErrorDialog.js'
 import {
@@ -1436,14 +1437,16 @@ export const Timeline = memo(function Timeline(props: TimelineProps): ReactEleme
                       data-tail-message={node.id === latestRowId ? '' : undefined}
                       className={`dsh-timeline__row${rowEnterClass}`}
                     >
-                      <TimelineRow
-                        node={node}
-                        context={nodeRenderContext}
-                        delivery={deliveries.get(node.id)}
-                        footerInTail={node.id === footerRowId}
-                        interrupted={turnLabels.interrupted.has(node.id)}
-                        durationMs={turnLabels.durations.get(node.id)}
-                      />
+                      <AppErrorBoundary section="message">
+                        <TimelineRow
+                          node={node}
+                          context={nodeRenderContext}
+                          delivery={deliveries.get(node.id)}
+                          footerInTail={node.id === footerRowId}
+                          interrupted={turnLabels.interrupted.has(node.id)}
+                          durationMs={turnLabels.durations.get(node.id)}
+                        />
+                      </AppErrorBoundary>
                     </div>
                   )
                 })
@@ -1464,14 +1467,16 @@ export const Timeline = memo(function Timeline(props: TimelineProps): ReactEleme
                       data-tail-message={node.id === latestRowId ? '' : undefined}
                       className={`dsh-timeline__row${rowEnterClass}`}
                     >
-                      <TimelineRow
-                        node={node}
-                        context={nodeRenderContext}
-                        delivery={deliveries.get(node.id)}
-                        footerInTail={node.id === footerRowId}
-                        interrupted={turnLabels.interrupted.has(node.id)}
-                        durationMs={turnLabels.durations.get(node.id)}
-                      />
+                      <AppErrorBoundary section="message">
+                        <TimelineRow
+                          node={node}
+                          context={nodeRenderContext}
+                          delivery={deliveries.get(node.id)}
+                          footerInTail={node.id === footerRowId}
+                          interrupted={turnLabels.interrupted.has(node.id)}
+                          durationMs={turnLabels.durations.get(node.id)}
+                        />
+                      </AppErrorBoundary>
                     </div>
                   )
                 })}
