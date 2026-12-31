@@ -183,16 +183,6 @@ export class Rc6SessionRepository implements SessionRepository {
       searchRecord === undefined ||
       !Array.isArray(searchRecord.items) ||
       searchRecord.items.length > 20 ||
-      !searchRecord.items.every((item) => {
-        const row = recordOrUndefined(item)
-        return (
-          row !== undefined &&
-          typeof row.sessionId === 'string' &&
-          row.sessionId.trim() !== '' &&
-          typeof row.snippet === 'string' &&
-          [...row.snippet].length <= 240
-        )
-      }) ||
       typeof searchRecord.hasMore !== 'boolean'
     )
       throw malformedSessionResponse('session search')
@@ -200,7 +190,18 @@ export class Rc6SessionRepository implements SessionRepository {
     // authorized matches exist. Keep the partial result and carry that fact
     // to the UI so it can ask the user to refine the query.
     const allowed = new Set(
-      searchRecord.items.map((item) => (recordOrUndefined(item) as { readonly sessionId: string }).sessionId),
+      mapDisplayRows(searchRecord.items, (item) => {
+        const row = recordOrUndefined(item)
+        if (
+          typeof row?.sessionId !== 'string' ||
+          !row.sessionId.trim() ||
+          typeof row.snippet !== 'string' ||
+          row.snippet.length > 480 ||
+          [...row.snippet].length > 240
+        )
+          throw malformedSessionResponse('session search')
+        return row.sessionId
+      }),
     )
     return { allowed, hasMore: searchRecord.hasMore }
   }

@@ -259,6 +259,17 @@ describe('domainEvent', () => {
     })
   })
 
+  it('drops activity timestamps that cannot be rendered as dates', () => {
+    expect(
+      parseHostDomainEvent({
+        type: 'event',
+        sequence: 1,
+        name: 'session.activity',
+        payload: { sessionId: 's1', updatedAt: Number.MAX_SAFE_INTEGER },
+      }),
+    ).toBeNull()
+  })
+
   it('drops malformed queue asOfSequence instead of projecting an unknown row', () => {
     expect(domainEvent('queue.updated', { sessionId: 's1', items: [], asOfSequence: -3 })).toBeUndefined()
   })

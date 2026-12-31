@@ -43,7 +43,7 @@ export function mapEmit(
         (summary.cwd !== undefined && typeof summary.cwd !== 'string') ||
         (summary.agentPreset !== undefined && typeof summary.agentPreset !== 'string')
       )
-        throw malformedResponse('$events api-session/added')
+        return [] // Independent directory hints must not terminate the shared event stream.
       return [
         {
           type: 'host/session-added',
@@ -76,7 +76,7 @@ export function mapEmit(
         !Number.isSafeInteger(args[1]) ||
         (args[1] as number) < 0
       )
-        throw malformedResponse('$events api-session/activity')
+        return []
       return [{ type: 'host/session-activity', sessionId: args[0], updatedAt: args[1] }]
     case 'api-session/error':
       if (args.length !== 2 || !isNonEmptyString(args[0]) || typeof args[1] !== 'string')

@@ -64,12 +64,18 @@ export function validHistoryTime(value: unknown): string | undefined {
 export function date(value: unknown): string {
   if (typeof value === 'string') return value
   const timestamp = number(value, Date.now())
-  return new Date(timestamp).toISOString()
+  return validHistoryTime(timestamp) ?? new Date().toISOString()
 }
 
 /** Preserve an event's real wall-clock boundary without manufacturing one. */
 export function eventTimestamp(value: unknown): number | undefined {
-  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return value
+  if (
+    typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value >= 0 &&
+    Number.isFinite(new Date(value).getTime())
+  )
+    return value
   if (typeof value === 'string') {
     const timestamp = Date.parse(value)
     return Number.isFinite(timestamp) ? timestamp : undefined

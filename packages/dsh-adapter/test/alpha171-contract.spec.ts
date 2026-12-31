@@ -267,7 +267,12 @@ describe('DSH 0.1.7-alpha.1 contract', () => {
       const body = requestBody(init)
       if (body.method === 'session/list')
         return Promise.resolve(
-          alphaResponse(body.rpcId, { items: [{ sessionId: 's-1', agentAvailable: true }] }),
+          alphaResponse(body.rpcId, {
+            items: [
+              { sessionId: 'broken', agentAvailable: 42 },
+              { sessionId: 's-1', agentAvailable: true },
+            ],
+          }),
         )
       throw new Error(`unexpected probe request ${body.method}`)
     })

@@ -13,7 +13,7 @@ import { contentText, messageText, toolResultImages } from './message-mappers.js
 import {
   bounded,
   contentEntries,
-  date,
+  validHistoryTime,
   enumValue,
   eventIndex,
   firstString,
@@ -110,6 +110,8 @@ export function tool(
   const images =
     phase === 'result' ? toolResultImages(message, isPtcDispatch ? value.content : undefined, callId) : []
   const cwd = phase === 'result' ? objectOrUndefined(value.meta)?.cwd : undefined
+  const startedAt = validHistoryTime(value.startedAt)
+  const completedAt = validHistoryTime(value.completedAt)
   const submittedPlan = readSubmittedPlan(name, value.arguments)
   return {
     id: callId,
@@ -129,8 +131,8 @@ export function tool(
     ...(phase === 'result' && status === 'failed' && isWindowsSandboxAccessDenied(errorText)
       ? { failureKind: 'windows-sandbox-access-denied' as const }
       : {}),
-    ...(value.startedAt === undefined ? {} : { startedAt: date(value.startedAt) }),
-    ...(value.completedAt === undefined ? {} : { completedAt: date(value.completedAt) }),
+    ...(startedAt === undefined ? {} : { startedAt }),
+    ...(completedAt === undefined ? {} : { completedAt }),
     ...(input === undefined ? {} : { inputSummary: fullText(input) }),
     ...(output === undefined ? {} : { outputSummary: fullText(output) }),
     ...(phase === 'result' &&

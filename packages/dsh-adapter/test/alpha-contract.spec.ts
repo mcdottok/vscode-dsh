@@ -1859,7 +1859,7 @@ describe('DSH 0.1.2-alpha.1 Connection/Gateway contract', () => {
     await transport.close()
   })
 
-  it('keeps the same stream alive across unsupported origins and still rejects invalid origin types', async () => {
+  it('keeps the stream alive across unsupported origins and malformed directory hints', async () => {
     FakeWebSocket.instances.length = 0
     const transport = client(
       vi.fn((_input: RequestInfo | URL, init?: RequestInit) => Promise.resolve(response(init, undefined))),
@@ -1885,15 +1885,19 @@ describe('DSH 0.1.2-alpha.1 Connection/Gateway contract', () => {
       await expect(iterator.next()).resolves.toMatchObject({
         value: { type: 'host/session-added', ...child },
       })
-      const invalid = iterator.next()
+      const following = iterator.next()
       add({ ...child, origin: 42 })
-      await expect(invalid).rejects.toMatchObject({ code: 'PROTOCOL_ERROR' })
+      socket.message(
+        streamItem(socket, { type: 'emit', event: 'api-session/activity', args: ['broken', null] }),
+      )
+      add(main)
+      await expect(following).resolves.toMatchObject({ value: { type: 'host/session-added', ...main } })
     } finally {
       await transport.close()
     }
   })
 
-  it('rejects an api-session/added event that omits the required blank bit', async () => {
+  it('skips an api-session/added event that omits the required blank bit', async () => {
     FakeWebSocket.instances.length = 0
     const transport = client(
       vi.fn((_input: RequestInfo | URL, init?: RequestInit) => Promise.resolve(response(init, undefined))),
@@ -1912,7 +1916,10 @@ describe('DSH 0.1.2-alpha.1 Connection/Gateway contract', () => {
       }),
     )
 
-    await expect(next).rejects.toMatchObject({ code: 'PROTOCOL_ERROR' })
+    socket.message(streamItem(socket, { type: 'emit', event: 'api-session/status', args: ['s2', true] }))
+    await expect(next).resolves.toMatchObject({
+      value: { type: 'host/session-status', sessionId: 's2', running: true },
+    })
     await transport.close()
   })
 

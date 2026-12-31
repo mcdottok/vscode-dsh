@@ -134,13 +134,15 @@ function validAlpha171SessionList(value: unknown): boolean {
   const items = (value as { readonly items?: unknown }).items
   return (
     Array.isArray(items) &&
-    items.every(
-      (item) =>
-        typeof item === 'object' &&
-        item !== null &&
-        !Array.isArray(item) &&
-        typeof (item as { readonly agentAvailable?: unknown }).agentAvailable === 'boolean',
-    )
+    // A single V4 witness suffices for the read-only probe. Empty lists are valid.
+    (items.length === 0 ||
+      items.some(
+        (item) =>
+          typeof item === 'object' &&
+          item !== null &&
+          !Array.isArray(item) &&
+          typeof (item as { readonly agentAvailable?: unknown }).agentAvailable === 'boolean',
+      ))
   )
 }
 

@@ -209,6 +209,7 @@ describe('alpha212 exact V4 delta', () => {
       asOfSeq: 2,
       values: {
         subagentCatalog: [
+          { id: 'broken', mode: { toString: null }, createdAt: 1 },
           { id: 'external-1', createdAt: 1, mode: 'external' },
           { id: 'local-1', createdAt: 1, mode: 'continuable', label: 'Local' },
           { id: 'unknown-1', createdAt: 1, mode: 'unknown' },
@@ -231,6 +232,7 @@ describe('alpha212 exact V4 delta', () => {
         items: [
           { sessionId: 's1', agentAvailable: true, running: false },
           { sessionId: 'local-1', agentAvailable: true, running: true },
+          { sessionId: 'broken', running: null },
         ],
       }),
       remote,

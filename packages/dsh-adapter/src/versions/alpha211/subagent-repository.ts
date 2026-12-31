@@ -4,7 +4,7 @@ import {
   Rc6SubagentRepository,
   type SubagentRepositoryOptions,
 } from '../../repositories/subagent-repository.js'
-import { recordOrUndefined } from '../../repositories/shared/guards.js'
+import { mapDisplayRows, recordOrUndefined } from '../../repositories/shared/guards.js'
 import { unwrapRpcResultValue, callRpc } from '../rc6/rpc.js'
 import { validAlpha171ProjectionBaseline } from '../alpha171/session-wire.js'
 
@@ -23,10 +23,11 @@ export class Alpha211SubagentRepository extends Rc6SubagentRepository {
     const list = recordOrUndefined(await callRpc<unknown>(this.remoteTransport, 'session.list', {}, signal))
     if (!Array.isArray(list?.items)) throw malformed()
     const sessions = new Map(
-      list.items.map((item) => {
+      mapDisplayRows(list.items, (item) => {
         const row = recordOrUndefined(item)
         if (
           typeof row?.sessionId !== 'string' ||
+          row.sessionId.trim() === '' ||
           typeof row.agentAvailable !== 'boolean' ||
           typeof row.running !== 'boolean'
         )
@@ -110,25 +111,30 @@ function catalogEntries(
   if (values.subagentCatalog === undefined) return []
   if (!Array.isArray(values.subagentCatalog) || values.subagentCatalog.length > 5_000) throw malformed()
   const seen = new Set<string>()
-  return values.subagentCatalog.map((item) => {
+  const entries = mapDisplayRows(values.subagentCatalog, (item) => {
     const entry = recordOrUndefined(item)
     if (
       entry === undefined ||
       typeof entry.id !== 'string' ||
       entry.id.trim() === '' ||
-      seen.has(entry.id) ||
       typeof entry.createdAt !== 'number' ||
       !Number.isSafeInteger(entry.createdAt) ||
       entry.createdAt < 0 ||
-      (!['one-shot', 'continuable', 'unknown'].includes(String(entry.mode)) &&
+      typeof entry.mode !== 'string' ||
+      (!['one-shot', 'continuable', 'unknown'].includes(entry.mode) &&
         !(externalCatalog && entry.mode === 'external')) ||
       (entry.label !== undefined && typeof entry.label !== 'string') ||
       (entry.mode === 'continuable' && typeof entry.label !== 'string')
     )
       throw malformed()
-    seen.add(entry.id)
-    return entry
+    return { ...entry, id: entry.id }
   })
+  // Duplicate identities are ambiguous for follow-up operations.
+  for (const entry of entries) {
+    if (seen.has(entry.id)) throw malformed()
+    seen.add(entry.id)
+  }
+  return entries
 }
 
 function malformed(): AppError {

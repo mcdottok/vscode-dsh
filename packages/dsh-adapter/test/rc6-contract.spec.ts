@@ -250,6 +250,26 @@ describe('DeepSeek Harness 0.1.0-rc.6 contract', () => {
     }
   })
 
+  it('keeps tool history readable when optional timestamps overflow', () => {
+    const event = rc6Mapper.event('tool/result', {
+      sessionId: 's1',
+      data: {
+        callId: 'call-1',
+        startedAt: Number.MAX_SAFE_INTEGER,
+        completedAt: Number.MAX_SAFE_INTEGER,
+        message: { content: 'ok', source: { callId: 'call-1' } },
+      },
+    })
+    expect(event).toMatchObject({ type: 'tool.updated', tool: { id: 'call-1' } })
+    expect(event).not.toHaveProperty('tool.startedAt')
+    expect(event).not.toHaveProperty('tool.completedAt')
+  })
+  it('keeps an out-of-range activity clock out of session state', () => {
+    expect(
+      rc6Mapper.event('host/session-activity', { sessionId: 's1', updatedAt: Number.MAX_SAFE_INTEGER }),
+    ).toMatchObject({ type: 'unknown' })
+  })
+
   it('maps official host and mux event families without parsing terminal output', () => {
     const mapped = [
       rc6Mapper.event('session/subscribed', { sessionId: 's1', lastSeq: 2 }),

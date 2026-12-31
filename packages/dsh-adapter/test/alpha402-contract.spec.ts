@@ -79,6 +79,15 @@ describe('alpha402 session search', () => {
     expect(page.searchHasMore).toBe(true)
     expect(closed).toHaveBeenCalledOnce()
   })
+  it('isolates bad matches across frames without leaking excerpts', async () => {
+    const page = await fixture([
+      { type: 'matches', items: [{ sessionId: 'archived' }] },
+      matches('active'),
+      done,
+    ]).sessions.list({ search: 'x' })
+    expect(page.items.map((item) => item.id)).toEqual(['active'])
+    expect(JSON.stringify(page)).not.toContain('private')
+  })
   it('accepts a disabled index', async () => {
     expect(await fixture([{ ...done, available: false }]).sessions.list({ search: 'x' })).toMatchObject({
       items: [],
@@ -88,6 +97,7 @@ describe('alpha402 session search', () => {
   it.each(
     [
       [matches('active')],
+      [matches('active'), { type: 'matches', items: Array(20).fill(null) }, done],
       [{ type: 'matches', items: [{}] }, done],
       [{ ...done, hasMore: 1 }],
       [...Array.from({ length: 21 }, (_, i) => matches(String(i))), done],

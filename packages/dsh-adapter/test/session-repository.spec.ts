@@ -1817,7 +1817,13 @@ describe('Rc6SessionRepository history windows', () => {
                 ],
               }
             : method === 'session.search'
-              ? { items: [{ sessionId: 'session-a', snippet: 'match' }], hasMore: true }
+              ? {
+                  items: [
+                    { sessionId: 'session-b', snippet: null },
+                    { sessionId: 'session-a', snippet: 'match' },
+                  ],
+                  hasMore: true,
+                }
               : { events: [], hasMore: false }
         return Promise.resolve({ result: { ok: true, value } } as TResponse)
       },

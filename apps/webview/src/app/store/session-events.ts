@@ -27,7 +27,8 @@ export function parseSessionEvents(
     nonEmptyString(value.sessionId) &&
     typeof value.updatedAt === 'number' &&
     Number.isSafeInteger(value.updatedAt) &&
-    value.updatedAt >= 0
+    value.updatedAt >= 0 &&
+    Number.isFinite(new Date(value.updatedAt).getTime())
   )
     return { type: 'session.activity', sessionId: value.sessionId, updatedAt: value.updatedAt }
   if (
