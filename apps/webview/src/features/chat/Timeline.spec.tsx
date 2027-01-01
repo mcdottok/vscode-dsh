@@ -1810,6 +1810,47 @@ describe('Timeline', () => {
     }
   })
 
+  it.each([true, false])(
+    'continues through folded work only when the cursor advances (%s)',
+    async (advanced) => {
+      const loadOlder = vi.fn()
+      const props = {
+        sessionId: 'fold',
+        streaming: false,
+        hasMoreHistory: true,
+        onLoadOlderHistory: loadOlder,
+      }
+      const answer = {
+        kind: 'assistant-message',
+        id: 'final',
+        markdown: 'Answer',
+        turn: 1,
+        step: 3,
+        streaming: false,
+        turnCompleted: true,
+      } as const
+      const work = { ...answer, id: 'work', step: 2, markdown: 'Progress', turnCompleted: false }
+      const view = render(<Timeline {...props} historyBeforeSequence={60} nodes={[work, answer]} />)
+      const timeline = screen.getByRole('region', { name: 'Conversation timeline' })
+      const row = timeline.querySelector<HTMLElement>('.dsh-timeline__row')!
+      vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 40, 300, 120))
+      timeline.scrollTop = 0.5
+      fireEvent.wheel(timeline, { deltaY: -80 })
+      expect(loadOlder).toHaveBeenCalledOnce()
+      view.rerender(
+        <Timeline
+          {...props}
+          historyBeforeSequence={advanced ? 30 : 60}
+          nodes={[{ ...work, id: 'earlier', step: 1 }, work, answer]}
+        />,
+      )
+      await act(async () => {
+        await new Promise(requestAnimationFrame)
+      })
+      expect(loadOlder).toHaveBeenCalledTimes(advanced ? 2 : 1)
+    },
+  )
+
   it('keeps the top anchor when wheel input continues at the boundary during an automatic page load', () => {
     const current = { kind: 'user-message', id: 'current', markdown: 'Current' } as const
     const earlier = { kind: 'user-message', id: 'earlier', markdown: 'Earlier' } as const

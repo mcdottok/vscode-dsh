@@ -789,7 +789,7 @@ export function useScrollFollow(options: ScrollFollowOptions): ScrollFollowResul
       if (nestedScrollConsumes(event.target, deltaY)) return
       // Leave wheel movement and chaining to the browser. The scroll event
       // determines whether this viewport should keep following its own tail.
-      const atTop = deltaY < 0 && element.scrollTop <= 0
+      const atTop = deltaY < 0 && element.scrollTop <= 1
       if (element.scrollHeight - element.clientHeight > 1) armUserScrollLock(true, atTop)
       if (atTop) onWheelAtTop?.()
     }

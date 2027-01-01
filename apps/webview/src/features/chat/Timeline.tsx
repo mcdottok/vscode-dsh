@@ -149,6 +149,7 @@ export const Timeline = memo(function Timeline(props: TimelineProps): ReactEleme
   const prependAnchorRef = useRef<
     | (ScrollAnchor & {
         firstId: string | undefined
+        beforeSequence: number | undefined
         loading: boolean
         reply?: { id: string; offset: number }
       })
@@ -173,10 +174,14 @@ export const Timeline = memo(function Timeline(props: TimelineProps): ReactEleme
   const wheelAtTopRef = useRef<(() => void) | undefined>(undefined)
   const onWheelAtTop = useCallback((): void => wheelAtTopRef.current?.(), [])
   const olderHistoryRequestRef = useRef<{ readonly sessionId: string } | undefined>(undefined)
+  const foldedPageFrame = useRef<number | undefined>(undefined)
   useLayoutEffect(() => {
     prependAnchorRef.current = undefined
     olderHistoryRequestRef.current = undefined
-    return () => historyResize.current?.disconnect()
+    return () => {
+      historyResize.current?.disconnect()
+      if (foldedPageFrame.current !== undefined) window.cancelAnimationFrame(foldedPageFrame.current)
+    }
   }, [props.sessionId])
   const [expandedDetails, setExpandedDetails] = useState<ReadonlySet<string>>(new Set())
   const showDshEvents = props.showDshEvents ?? false
@@ -978,6 +983,7 @@ export const Timeline = memo(function Timeline(props: TimelineProps): ReactEleme
         ? { reply: { id: replyId, offset: answer.getBoundingClientRect().top - bounds.top } }
         : {}),
       firstId: props.nodes[0]?.id,
+      beforeSequence: props.historyBeforeSequence,
       loading: loadingOlderHistory === true,
     }
     const node = displayNodes.find((candidate) => candidate.id === anchor.nodeId)
@@ -988,6 +994,7 @@ export const Timeline = memo(function Timeline(props: TimelineProps): ReactEleme
   }, [
     captureScrollAnchor,
     displayNodes,
+    props.historyBeforeSequence,
     props.nodes,
     loadingOlderHistory,
     scrollRef,
@@ -1221,6 +1228,24 @@ export const Timeline = memo(function Timeline(props: TimelineProps): ReactEleme
       if (prependAnchorRef.current !== anchor) return
       prependAnchorRef.current = undefined
       setHistoryAnchorSourceId(undefined)
+      // A whole page can disappear inside the first folded turn. Wait for
+      // measurement and the request lock to settle before checking the edge.
+      const first = displayNodes[0]
+      if (
+        historyAnchorIndex === 0 &&
+        first?.kind === 'focused-turn' &&
+        first.foldable &&
+        anchor.scrollTop <= 24 &&
+        anchor.beforeSequence !== undefined &&
+        props.historyBeforeSequence !== undefined &&
+        props.historyBeforeSequence < anchor.beforeSequence &&
+        props.hasMoreHistory
+      ) {
+        foldedPageFrame.current = window.requestAnimationFrame(() => {
+          foldedPageFrame.current = undefined
+          if (isScrollAnchorCurrent(anchor) && element.scrollTop <= 1) onWheelAtTop()
+        })
+      }
     }
     const reply =
       anchor.reply &&
@@ -1268,6 +1293,10 @@ export const Timeline = memo(function Timeline(props: TimelineProps): ReactEleme
   }, [
     props.loadingOlderHistory,
     props.nodes,
+    props.historyBeforeSequence,
+    props.hasMoreHistory,
+    displayNodes,
+    onWheelAtTop,
     historyAnchorIndex,
     contentRef,
     isScrollAnchorCurrent,
