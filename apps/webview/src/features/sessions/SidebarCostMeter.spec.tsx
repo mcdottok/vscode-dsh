@@ -3,7 +3,7 @@ import type { ReactElement } from 'react'
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { I18nProvider } from '../../i18n.js'
-import { SidebarCostMeter } from './SidebarCostMeter.js'
+import { createCostMeterSource, SidebarCostMeter } from './SidebarCostMeter.js'
 
 const summary = {
   cost: 0.0469,
@@ -25,6 +25,62 @@ afterEach(() => {
   vi.useRealTimers()
 })
 describe('sidebar cost meter', () => {
+  it('shares the preload, shows cached usage on the first render and keeps the original refresh deadline', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-19T09:20Z'))
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(response)
+      .mockResolvedValue({ ...response, summary: null })
+    const source = createCostMeterSource(request)
+    const preload = source.read()
+    const card = (
+      <I18nProvider>
+        <SidebarCostMeter source={source} openLink={vi.fn()} />
+      </I18nProvider>
+    )
+    const first = render(card)
+    await act(async () => {
+      await preload
+    })
+    fireEvent.click(screen.getByText('••••'))
+    first.unmount()
+    await vi.advanceTimersByTimeAsync(45_000)
+    render(card)
+    expect(screen.getByText('900K tokens')).toBeTruthy()
+    expect(screen.getByText('••••')).toBeTruthy()
+    expect(request).toHaveBeenCalledOnce()
+    await act(async () => vi.advanceTimersByTimeAsync(15_000))
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText('900K tokens')).toBeNull()
+  })
+
+  it('shows recent usage while refreshing after a long close and expires old data', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-19T09:20Z'))
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(response)
+      .mockResolvedValue({
+        ...response,
+        summary: { ...summary, tokens: 800000 },
+      })
+    const source = createCostMeterSource(request)
+    await source.read()
+    await vi.advanceTimersByTimeAsync(90_000)
+    const view = render(
+      <I18nProvider>
+        <SidebarCostMeter source={source} openLink={vi.fn()} />
+      </I18nProvider>,
+    )
+    expect(screen.getByText('900K tokens')).toBeTruthy()
+    await act(() => Promise.resolve())
+    expect(screen.getByText('800K tokens')).toBeTruthy()
+    view.unmount()
+    await vi.advanceTimersByTimeAsync(300_000)
+    expect(source.peek()).toBeNull()
+    expect(request).toHaveBeenCalledTimes(2)
+  })
   it('delays previews, supports direct opening and keeps a selected date after hover', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-12-19T09:20Z'))
@@ -40,7 +96,7 @@ describe('sidebar cost meter', () => {
     const request = vi.fn().mockResolvedValue({ ...response, summary: { ...summary, calendar } })
     render(
       <I18nProvider>
-        <SidebarCostMeter request={request} openLink={vi.fn()} />
+        <SidebarCostMeter source={createCostMeterSource(request)} openLink={vi.fn()} />
       </I18nProvider>,
     )
     await act(() => Promise.resolve())
@@ -113,7 +169,7 @@ describe('sidebar cost meter', () => {
     const openLink = vi.fn().mockResolvedValue(undefined)
     render(
       <I18nProvider>
-        <SidebarCostMeter request={request} openLink={openLink} />
+        <SidebarCostMeter source={createCostMeterSource(request)} openLink={openLink} />
       </I18nProvider>,
     )
     await act(() => Promise.resolve())
@@ -148,9 +204,10 @@ describe('sidebar cost meter', () => {
       summary: { ...summary, balance: { ...summary.balance, quickHide: false } },
     })
     const openLink = vi.fn().mockResolvedValue(undefined)
+    const source = createCostMeterSource(request)
     const card = (balance: string): ReactElement => (
       <I18nProvider>
-        <SidebarCostMeter request={request} openLink={openLink} wallets={[{ currency: 'CNY', balance }]} />
+        <SidebarCostMeter source={source} openLink={openLink} wallets={[{ currency: 'CNY', balance }]} />
       </I18nProvider>
     )
     const view = render(card('4.00'))
@@ -173,7 +230,7 @@ describe('sidebar cost meter', () => {
       .mockResolvedValue({ kind: 'plugin.costMeter', summary: null })
     const card = (key: string): ReactElement => (
       <I18nProvider>
-        <SidebarCostMeter key={key} request={request} openLink={vi.fn()} />
+        <SidebarCostMeter key={key} source={createCostMeterSource(request)} openLink={vi.fn()} />
       </I18nProvider>
     )
     const view = render(card('a'))

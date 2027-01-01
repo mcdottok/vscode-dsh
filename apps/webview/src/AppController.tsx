@@ -24,7 +24,7 @@ import type {
 import { cacheHitRate } from '@dsh-vscode/timeline'
 import { formatDshErrorMessage } from './app/friendly-error.js'
 import { StatsLine } from './features/chat/StatsLine.js'
-import { SidebarCostMeter } from './features/sessions/SidebarCostMeter.js'
+import { createCostMeterSource, SidebarCostMeter } from './features/sessions/SidebarCostMeter.js'
 import { usePageDirectory } from './features/plugin-pages/PluginPages.js'
 import { SessionDrawer } from './features/sessions/SessionDrawer.js'
 import { useWideSidebarViewport } from './features/sessions/useWideSidebarViewport.js'
@@ -327,6 +327,17 @@ const useAppControllerImpl = () => {
     return () => controller.abort()
   }, [deletionCheckKey, shouldCheckSessionDeletion, store])
   const canDeleteSessions = deletionCheckKey !== undefined && sessionDeletionCheck === deletionCheckKey
+  const meterKey =
+    deletionCheckKey === undefined
+      ? undefined
+      : `${deletionCheckKey}:${state.accountProfileDetails?.accountScopeRevision ?? ''}:${state.accountSessionExpired}`
+  const meterSource = useMemo(
+    () => (meterKey === undefined ? undefined : createCostMeterSource(store.featureRequest)),
+    [meterKey, store],
+  )
+  useEffect(() => {
+    if (state.sessionDirectoryStatus === 'ready' && !document.hidden) void meterSource?.read()
+  }, [meterSource, state.sessionDirectoryStatus])
   const compatibilityWarning = state.dshCompatibilityWarning
   const runtimeUpdateVersion = state.dshUpdate?.latestVersion ?? 'unknown'
   const runtimeUpdateVisible =
@@ -986,10 +997,10 @@ const useAppControllerImpl = () => {
         onMoveSession={sessionOnMoveSession}
         onSearch={sessionOnSearch}
         costMeter={
-          deletionCheckKey === undefined ? undefined : (
+          meterSource === undefined ? undefined : (
             <SidebarCostMeter
-              key={deletionCheckKey + ':' + (state.accountProfileDetails?.accountScopeRevision ?? '')}
-              request={store.featureRequest}
+              key={meterKey}
+              source={meterSource}
               openLink={timelineOnOpenLink}
               wallets={
                 sidebarAccountFooter?.lifecycle?.status === 'credential-stored' &&
@@ -1011,7 +1022,8 @@ const useAppControllerImpl = () => {
       showThirdPartyPluginEntries,
       state.pluginPage?.entry.ref,
       timelineOnOpenLink,
-      state.accountProfileDetails?.accountScopeRevision,
+      meterKey,
+      meterSource,
       deletionCheckKey,
       sessionOnArchive,
       sessionOnAddWorkspace,

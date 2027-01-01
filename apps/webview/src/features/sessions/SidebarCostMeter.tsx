@@ -5,11 +5,12 @@ import { requestId } from '../../app/store/ids.js'
 import { useDismissibleLayer } from '../../components/common/useDismissibleLayer.js'
 import { useI18n } from '../../i18n.js'
 import { Icon } from '../../ui/Icon.js'
+import { money } from '../meter-money.js'
 import { MeterHeatmap } from './MeterHeatmap.js'
 
 interface Props {
   readonly wallets?: readonly AccountWallet[]
-  readonly request: (request: FeatureRequest) => Promise<unknown>
+  readonly source: ReturnType<typeof createCostMeterSource>
   readonly openLink: (href: string) => Promise<void>
 }
 
@@ -69,17 +70,6 @@ function MeterAbout({ openLink }: Pick<Props, 'openLink'>): ReactElement {
   )
 }
 
-function money(amount: number, currency: string, decimals: number, locale: string): string {
-  const places = amount > 0 && amount < 10 ** -decimals ? decimals + 2 : decimals
-  return new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency,
-    currencyDisplay: 'narrowSymbol',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: places,
-  }).format(amount)
-}
-
 function compact(tokens: number): string {
   if (tokens < 1000) return String(tokens)
   const millions = tokens >= 999500
@@ -128,9 +118,64 @@ function PricePeriod({
   )
 }
 
-export function SidebarCostMeter({ request, openLink, wallets }: Props): ReactElement | null {
+interface MeterSnapshot {
+  readonly summary: CostMeterSummary
+  readonly now: number
+  readonly refreshAt: number
+}
+
+// Owned by the connected surface, not by the short-lived drawer. Only the
+// validated summary survives a close; reveal state and timers stay in the card.
+export function createCostMeterSource(request: (request: FeatureRequest) => Promise<unknown>): {
+  peek(this: void): MeterSnapshot | null
+  read(): Promise<MeterSnapshot | null>
+} {
+  let cached: MeterSnapshot | null = null
+  let pending: Promise<MeterSnapshot | null> | undefined
+  const peek = (): MeterSnapshot | null => {
+    const now = Date.now()
+    if (
+      !cached ||
+      now < cached.now ||
+      now - cached.now >= 300_000 ||
+      new Date(now).toDateString() !== new Date(cached.now).toDateString()
+    )
+      return null
+    // Recompute the countdown on reopen without extending the cache lifetime.
+    return { ...cached, now }
+  }
+  const load = async (): Promise<MeterSnapshot | null> => {
+    try {
+      const result = featureResponsePayloadSchema.safeParse(
+        await request({ type: 'plugin.costMeter.read', requestId: requestId(), payload: {} }),
+      )
+      if (!result.success || result.data.kind !== 'plugin.costMeter' || !result.data.summary) return null
+      const summary = result.data.summary
+      const now = Date.now()
+      const refreshAt = Math.max(now + 1000, Math.min(now + 60_000, summary.phase?.end ?? Infinity))
+      return { summary, now, refreshAt }
+    } catch {
+      return null
+    }
+  }
+  return {
+    peek,
+    read() {
+      const snapshot = peek()
+      if (snapshot && Date.now() < snapshot.refreshAt) return Promise.resolve(snapshot)
+      pending ??= load().then((value) => {
+        pending = undefined
+        cached = value
+        return value
+      })
+      return pending
+    },
+  }
+}
+
+export function SidebarCostMeter({ source, openLink, wallets }: Props): ReactElement | null {
   const { t, locale } = useI18n()
-  const [snapshot, setSnapshot] = useState<{ summary: CostMeterSummary; now: number } | null>(null)
+  const [snapshot, setSnapshot] = useState(source.peek)
   const [revealed, setRevealed] = useState(false)
   useEffect(() => {
     let stopped = false
@@ -140,23 +185,12 @@ export function SidebarCostMeter({ request, openLink, wallets }: Props): ReactEl
       if (stopped || busy || document.hidden) return
       clearTimeout(timer)
       busy = true
-      let next: CostMeterSummary | null = null
-      try {
-        const result = featureResponsePayloadSchema.safeParse(
-          await request({ type: 'plugin.costMeter.read', requestId: requestId(), payload: {} }),
-        )
-        if (result.success && result.data.kind === 'plugin.costMeter') next = result.data.summary
-      } catch {
-        // Optional plugin. A disconnected or incompatible host has no card.
-      } finally {
-        busy = false
-      }
+      const next = await source.read()
+      busy = false
       if (stopped) return
-      const now = Date.now()
-      setSnapshot(next ? { summary: next, now } : null)
-      if (!next?.balance?.quickHide) setRevealed(false)
-      const boundary = next?.phase?.end
-      const delay = boundary === undefined ? 60000 : Math.max(1000, Math.min(60000, boundary - now))
+      setSnapshot(next)
+      if (!next?.summary.balance?.quickHide) setRevealed(false)
+      const delay = next ? Math.max(0, next.refreshAt - Date.now()) : 60_000
       timer = setTimeout(() => void refresh(), delay)
     }
     const visible = (): void => {
@@ -169,7 +203,7 @@ export function SidebarCostMeter({ request, openLink, wallets }: Props): ReactEl
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', visible)
     }
-  }, [request])
+  }, [source])
   if (!snapshot) return null
   const { cost, currency, decimals, tokens, balance, phase } = snapshot.summary
   const daily = cost !== null || tokens !== null
