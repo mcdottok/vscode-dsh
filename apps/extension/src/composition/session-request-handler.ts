@@ -323,7 +323,7 @@ export function createSessionRequestHandler(
       if (backend.sessions.canRemoveSessions === undefined)
         throw new AppError({
           code: 'CAPABILITY_UNAVAILABLE',
-          message: 'Permanent session deletion requires an active Archive Manager plugin.',
+          message: 'Permanent session deletion is unavailable on this connection.',
           retryable: false,
         })
       await requireCurrentWorkspaceSession(request.payload.sessionId, signal, { allowArchived: true })

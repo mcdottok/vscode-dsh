@@ -855,11 +855,9 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
         : {
             actions: {
               ...(organizer?.pins ? { pinned: organizer.pins.has(session.id) } : {}),
-              ...(props.canDeleteSessions && organizer?.favorites
-                ? { favorite: organizer.favorites.has(session.id) }
-                : {}),
+              ...(organizer?.favorites ? { favorite: organizer.favorites.has(session.id) } : {}),
               targets:
-                props.canDeleteSessions && session.status !== 'running' && session.status !== 'awaiting-input'
+                organizer?.favorites && session.status !== 'running' && session.status !== 'awaiting-input'
                   ? (organizer?.targets.filter((item) => item.id !== session.workspaceId) ?? [])
                   : [],
               canFork: props.onFork !== undefined,

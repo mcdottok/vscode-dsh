@@ -475,7 +475,7 @@ describe('session action menus', () => {
       'Rename session',
       'Copy Session ID',
       'Archive session',
-      'Permanently delete sessionArchive Manager',
+      'Permanently delete session',
     ])
     expect(document.activeElement).toBe(items[0])
     fireEvent.keyDown(items[0]!, { key: 'ArrowDown' })
@@ -504,7 +504,7 @@ describe('session action menus', () => {
             : { items: [] },
       ),
     )
-    renderDrawer({ onFork, browseWorkspaces, canDeleteSessions: true, onOpenInEditor: vi.fn() })
+    renderDrawer({ onFork, browseWorkspaces, canDeleteSessions: false, onOpenInEditor: vi.fn() })
     await screen.findByTitle('Favorite')
     expect(
       screen.getByText('Fix login bug').compareDocumentPosition(screen.getByText('Write docs')) &
@@ -513,6 +513,7 @@ describe('session action menus', () => {
     openActions()
     expect(screen.queryByTitle('Open in Editor Area')).toBeNull()
     expect(screen.getByText('Remove from favorites')).toBeDefined()
+    expect(screen.queryByText('Permanently delete session')).toBeNull()
     expect(screen.getByText('Unpin conversation')).toBeDefined()
     fireEvent.click(screen.getByText('Remove from favorites'))
     expect(browseWorkspaces).toHaveBeenCalledWith('unfavoriteSession', undefined, 's1')

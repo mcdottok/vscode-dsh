@@ -317,7 +317,6 @@ export function SessionActionsMenu(props: SessionActionsMenuProps): ReactElement
             >
               <Icon name="trash" />
               {t(workspace ? 'sessions.removeWorkspaceTitle' : 'sessions.deleteTitle')}
-              {!workspace && plugin}
             </button>
           </>
         )}

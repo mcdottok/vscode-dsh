@@ -1,6 +1,9 @@
 import { compareSemVer, type BackendEndpoint } from '@dsh-vscode/domain'
 import type { VersionAdapterIdentity } from '../../adapter-base.js'
-import type { AlphaLoopbackApiClientOptions } from '../alpha/transport.js'
+import type { Rc6SessionRepositoryOptions } from '../../repositories/session-repository.js'
+import type { Rc6WorkspaceRepository } from '../../repositories/workspace-repository.js'
+import type { AlphaLoopbackApiClient, AlphaLoopbackApiClientOptions } from '../alpha/transport.js'
+import { Alpha412SessionRepository } from './session-repository.js'
 import { Alpha411VersionAdapter } from '../alpha411/adapter.js'
 import { acceptsLatestCompatibilityVersion } from '../rc212/compatibility.js'
 
@@ -16,6 +19,14 @@ export class Alpha412VersionAdapter extends Alpha411VersionAdapter {
 
   protected override createTransportOptions(endpoint: BackendEndpoint): AlphaLoopbackApiClientOptions {
     return { ...super.createTransportOptions(endpoint), sessionRemoval: 'permanent' }
+  }
+
+  protected override createSessionRepository(
+    transport: AlphaLoopbackApiClient,
+    workspaces: Rc6WorkspaceRepository,
+    options: Rc6SessionRepositoryOptions,
+  ): Alpha412SessionRepository {
+    return new Alpha412SessionRepository(transport, workspaces, this.options.samePath, options)
   }
 
   public override supportsCompatibilityVersion(version: string): boolean {
