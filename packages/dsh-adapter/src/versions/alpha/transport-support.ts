@@ -7,6 +7,7 @@ import {
   malformedResponse,
   recordOrUndefined,
   type AlphaErrorCodeNormalizer,
+  type AlphaLoopbackApiClientOptions,
 } from './remote-mux.js'
 import { unsupportedSessionOrigin } from './session-wire.js'
 
@@ -26,7 +27,7 @@ export type LegacyResponse = { readonly rpcId: string; readonly result: AlphaRes
 export function mapEmit(
   event: unknown,
   args: readonly unknown[],
-  sessionRemovalIsDisposal = false,
+  sessionRemoval?: AlphaLoopbackApiClientOptions['sessionRemoval'],
 ): readonly unknown[] {
   switch (event) {
     case 'api-session/added': {
@@ -55,6 +56,10 @@ export function mapEmit(
           ...(summary.cwd === undefined ? {} : { cwd: summary.cwd }),
           ...(summary.agentPreset === undefined ? {} : { agentPreset: summary.agentPreset }),
         },
+        // A released, stored session is re-listed without a separate stop event.
+        ...(sessionRemoval === 'permanent' && summary.agentAvailable === false && summary.running === false
+          ? [{ type: 'host/session-status', sessionId: summary.sessionId, running: false }]
+          : []),
       ]
     }
     case 'api-session/removed':
@@ -63,7 +68,7 @@ export function mapEmit(
       // A live instance can be disposed while its persisted Session and child
       // catalog are still readable. Agent availability has its own updates;
       // do not discard history or tear down independent follow subscriptions.
-      if (sessionRemovalIsDisposal) return []
+      if (sessionRemoval === 'disposal') return []
       return [{ type: 'host/session-removed', sessionId: args[0] }]
     case 'api-session/status':
       if (args.length !== 2 || !isNonEmptyString(args[0]) || typeof args[1] !== 'boolean')

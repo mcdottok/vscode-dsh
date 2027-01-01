@@ -23,7 +23,7 @@ export class Alpha213VersionAdapter extends Alpha212VersionAdapter {
       ...super.createTransportOptions(endpoint),
       sessionWireProfile: alpha213SessionProfile,
       workspaceWireVersion: 'pinned-replace-v3',
-      sessionRemovalIsDisposal: true,
+      sessionRemoval: 'disposal',
       normalizeErrorCode: normalizeAlpha213ErrorCode,
     }
   }

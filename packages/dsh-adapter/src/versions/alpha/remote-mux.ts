@@ -73,8 +73,8 @@ export interface AlphaLoopbackApiClientOptions {
   readonly presetWireVersion?: AlphaPresetWireVersion
   /** Alpha.2, rc.1, and rc.2 add the Session Controller turnWindow request field. */
   readonly sessionHistoryTurnWindow?: boolean
-  /** `api-session/removed` reports disposal of a live Session instance. */
-  readonly sessionRemovalIsDisposal?: boolean
+  /** Older hosts report live disposal. New hosts re-list released sessions and only remove deleted ones. */
+  readonly sessionRemoval?: 'disposal' | 'permanent'
   /**
    * 0.2.2-rc.2 authorizes a continuation on the target Session and interrupts it
    * through `subagents/interruptByUser`; older versions address the live parent.

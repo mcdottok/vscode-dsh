@@ -17,6 +17,8 @@ import { Alpha233VersionAdapter } from '../src/versions/alpha233/adapter.js'
 import { Rc171VersionAdapter } from '../src/versions/rc171/adapter.js'
 import { Rc172VersionAdapter } from '../src/versions/rc172/adapter.js'
 import { Rc222VersionAdapter } from '../src/versions/rc222/adapter.js'
+import { Alpha411VersionAdapter } from '../src/versions/alpha411/adapter.js'
+import { Alpha412VersionAdapter } from '../src/versions/alpha412/adapter.js'
 import { callRpc } from '../src/versions/rc6/rpc.js'
 import { Rc6CredentialRepository } from '../src/repositories/credential-repository.js'
 import { Rc6ModelRepository } from '../src/repositories/model-repository.js'
@@ -1923,9 +1925,9 @@ describe('DSH 0.1.2-alpha.1 Connection/Gateway contract', () => {
     await transport.close()
   })
 
-  it('keeps routing events after rc.2 reports a nested child or its parent leaving the live registry', async () => {
+  it('re-lists released sessions and forwards permanent removals including subagents on alpha412', async () => {
     FakeWebSocket.instances.length = 0
-    const transport = new Rc222VersionAdapter({
+    const transport = new Alpha412VersionAdapter({
       requestTimeoutMs: 1_000,
       retryPolicy: { maximumAttempts: 1, baseDelayMs: 1, maximumDelayMs: 1 },
       fetch: globalThis.fetch,
@@ -1940,23 +1942,78 @@ describe('DSH 0.1.2-alpha.1 Connection/Gateway contract', () => {
       socket.message(
         streamItem(socket, { type: 'ready', clientId: 'client-1', host: { home: '/home/test' } }),
       )
-      for (const sessionId of ['parent', 'nested-child'])
-        socket.message(streamItem(socket, { type: 'emit', event: 'api-session/removed', args: [sessionId] }))
+      const summary = {
+        sessionId: 'child',
+        parentSessionId: 'parent',
+        origin: 'subagent',
+        blank: false,
+        agentAvailable: false,
+      }
       socket.message(
-        streamItem(socket, { type: 'emit', event: 'api-session/status', args: ['nested-child', true] }),
+        streamItem(socket, {
+          type: 'emit',
+          event: 'api-session/added',
+          args: [{ ...summary, running: false }],
+        }),
       )
-      await expect(next).resolves.toMatchObject({
-        done: false,
-        value: { type: 'host/session-status', sessionId: 'nested-child', running: true },
+      for (const sessionId of ['child', 'parent'])
+        socket.message(streamItem(socket, { type: 'emit', event: 'api-session/removed', args: [sessionId] }))
+      socket.message(streamItem(socket, { type: 'emit', event: 'api-session/status', args: ['other', true] }))
+      await expect(next).resolves.toMatchObject({ value: { type: 'host/session-added', ...summary } })
+      await expect(iterator.next()).resolves.toMatchObject({
+        value: { type: 'host/session-status', sessionId: 'child', running: false },
       })
-
-      const invalid = iterator.next()
-      socket.message(streamItem(socket, { type: 'emit', event: 'api-session/removed', args: [] }))
-      await expect(invalid).rejects.toMatchObject({ code: 'PROTOCOL_ERROR' })
+      for (const sessionId of ['child', 'parent'])
+        await expect(iterator.next()).resolves.toMatchObject({
+          value: { type: 'host/session-removed', sessionId },
+        })
+      await expect(iterator.next()).resolves.toMatchObject({
+        value: { type: 'host/session-status', sessionId: 'other' },
+      })
     } finally {
       await transport.close()
     }
   })
+
+  it.each([Rc222VersionAdapter, Alpha411VersionAdapter])(
+    'keeps routing events after %s reports a nested child or its parent leaving the live registry',
+    async (Adapter) => {
+      FakeWebSocket.instances.length = 0
+      const transport = new Adapter({
+        requestTimeoutMs: 1_000,
+        retryPolicy: { maximumAttempts: 1, baseDelayMs: 1, maximumDelayMs: 1 },
+        fetch: globalThis.fetch,
+        webSocket: FakeWebSocket,
+      }).createTransport(endpoint)
+      const iterator = transport.openEventStream(new AbortController().signal)[Symbol.asyncIterator]()
+      try {
+        const next = iterator.next()
+        const socket = await waitForSocket()
+        socket.open()
+        await waitForSent(socket, 1)
+        socket.message(
+          streamItem(socket, { type: 'ready', clientId: 'client-1', host: { home: '/home/test' } }),
+        )
+        for (const sessionId of ['parent', 'nested-child'])
+          socket.message(
+            streamItem(socket, { type: 'emit', event: 'api-session/removed', args: [sessionId] }),
+          )
+        socket.message(
+          streamItem(socket, { type: 'emit', event: 'api-session/status', args: ['nested-child', true] }),
+        )
+        await expect(next).resolves.toMatchObject({
+          done: false,
+          value: { type: 'host/session-status', sessionId: 'nested-child', running: true },
+        })
+
+        const invalid = iterator.next()
+        socket.message(streamItem(socket, { type: 'emit', event: 'api-session/removed', args: [] }))
+        await expect(invalid).rejects.toMatchObject({ code: 'PROTOCOL_ERROR' })
+      } finally {
+        await transport.close()
+      }
+    },
+  )
 
   it('keeps supported global events flowing after an unsupported waterfall event', async () => {
     FakeWebSocket.instances.length = 0

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AppError } from '@dsh-vscode/domain'
+import { Alpha412VersionAdapter } from '../src/versions/alpha412/adapter.js'
 import { Alpha411VersionAdapter } from '../src/versions/alpha411/adapter.js'
 import { Rc402VersionAdapter } from '../src/versions/rc402/adapter.js'
 import { Rc401VersionAdapter } from '../src/versions/rc401/adapter.js'
@@ -107,7 +108,9 @@ describe('rc.2 protocol family compatibility', () => {
     ['0.4.0-rc.1', 'exact', 'rc401', '0.4.0-rc.1'],
     ['0.4.0-rc.2', 'exact', 'rc402', '0.4.0-rc.2'],
     ['0.4.1-alpha.1', 'exact', 'alpha411', '0.4.1-alpha.1'],
-    ['1.0.0', 'best-effort', 'alpha411', '0.4.1-alpha.1'],
+    ['0.4.0-rc.3', 'best-effort', 'alpha411', '0.4.1-alpha.1'],
+    ['0.4.1-alpha.2', 'exact', 'alpha412', '0.4.1-alpha.2'],
+    ['1.0.0', 'best-effort', 'alpha412', '0.4.1-alpha.2'],
     ['0.3.0-rc.1', 'exact', 'rc301', '0.3.0-rc.1'],
     ['0.2.3-alpha.4', 'exact', 'alpha234', '0.2.3-alpha.4'],
     ['0.2.3-alpha.3', 'exact', 'alpha233', '0.2.3-alpha.3'],
@@ -120,6 +123,7 @@ describe('rc.2 protocol family compatibility', () => {
     const fixture = new ProbeFixtureTransport()
     const older = new ProbeFixtureTransport()
     const constructors: (typeof Rc223VersionAdapter)[] = [
+      Alpha412VersionAdapter,
       Alpha411VersionAdapter,
       Rc402VersionAdapter,
       Rc401VersionAdapter,
@@ -169,6 +173,7 @@ describe('rc.2 protocol family compatibility', () => {
         'rc401',
         'rc402',
         'alpha411',
+        'alpha412',
       ].includes(protocolVersion)
     ) {
       if (mode === 'exact') expect(result?.capabilities.workspaceArchiveAll).toBe(true)
@@ -178,9 +183,10 @@ describe('rc.2 protocol family compatibility', () => {
       }
     }
     expect(result?.capabilities.features.has('agent-team-default')).toBe(
-      ['alpha402', 'alpha403', 'rc401', 'rc402', 'alpha411'].includes(protocolVersion) && mode === 'exact',
+      ['alpha402', 'alpha403', 'rc401', 'rc402', 'alpha411', 'alpha412'].includes(protocolVersion) &&
+        mode === 'exact',
     )
-    if (['rc401', 'rc402', 'alpha411'].includes(protocolVersion))
+    if (['rc401', 'rc402', 'alpha411', 'alpha412'].includes(protocolVersion))
       expect(result?.capabilities.queueResume === true).toBe(mode === 'exact')
     if (protocolVersion === 'rc305') expect(result?.capabilities.queueResume).not.toBe(true)
     expect(older.methods).toEqual([])

@@ -1,4 +1,4 @@
-import type { AgentPresetRoster, AgentPresetDocument } from '@dsh-vscode/domain'
+import { compareSemVer, type AgentPresetRoster, type AgentPresetDocument } from '@dsh-vscode/domain'
 import type { AlphaLoopbackApiClient } from '../alpha/transport.js'
 import { Rc172PresetRepository } from '../rc172/preset-repository.js'
 import type { VersionAdapterIdentity } from '../../adapter-base.js'
@@ -20,7 +20,11 @@ export class Alpha411VersionAdapter extends Rc402VersionAdapter {
   }
 
   public override supportsCompatibilityVersion(version: string): boolean {
-    return !version.startsWith('0.3.') && acceptsLatestCompatibilityVersion(version)
+    return (
+      version.startsWith('0.4.') &&
+      acceptsLatestCompatibilityVersion(version) &&
+      compareSemVer(version, '0.4.1-alpha.2') === -1
+    )
   }
 }
 
