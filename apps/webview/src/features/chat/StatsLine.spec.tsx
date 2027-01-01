@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 
+import type { ReactElement } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TimelineNode } from '@dsh-vscode/timeline'
+import { MeterProvider } from './MeterBill.js'
 import { StatsLine } from './StatsLine.js'
 
 const nodes: readonly TimelineNode[] = [
@@ -25,6 +27,78 @@ const nodes: readonly TimelineNode[] = [
 describe('StatsLine', () => {
   afterEach(() => cleanup())
 
+  it('reserves the cost slot immediately and reuses only the current session and scope', async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({
+        kind: 'plugin.costMeter.bill',
+        bill: { cost: 0.0586, currency: 'CNY', decimals: 4 },
+      })
+      .mockImplementation(() => new Promise(() => {}))
+    const line = (id: string, scope = 'account'): ReactElement => (
+      <MeterProvider scope={scope} sessionId={id} request={request}>
+        <StatsLine sessionId={id} nodes={nodes} usage={undefined} cacheHit={0} />
+      </MeterProvider>
+    )
+    const view = render(line('a'))
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('Session —')).toBeDefined()
+    await screen.findByRole('button', { name: /Session billing.*0\.0586/u })
+    view.rerender(line('b'))
+    expect(screen.getByText('Session —')).toBeDefined()
+    expect(screen.queryByText(/0\.0586/u)).toBeNull()
+    view.rerender(line('a'))
+    expect(screen.getByRole('button', { name: /Session billing.*0\.0586/u })).toBeDefined()
+    expect(request).toHaveBeenCalledTimes(3)
+    view.rerender(line('b'))
+    expect(request).toHaveBeenCalledTimes(3)
+    view.rerender(line('a', 'new-account'))
+    expect(screen.getByText('Session —')).toBeDefined()
+    expect(screen.queryByText(/0\.0586/u)).toBeNull()
+  })
+  it('shows the ledger bill and drops it immediately when switching sessions', async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({
+        kind: 'plugin.costMeter.bill',
+        bill: {
+          cost: 0.0586,
+          currency: 'CNY',
+          decimals: 4,
+        },
+      })
+      .mockResolvedValueOnce({
+        kind: 'plugin.costMeter.bill',
+        bill: {
+          cost: 0.2,
+          currency: 'CNY',
+          decimals: 4,
+          operations: [
+            { kind: 'model', steps: 3, cost: 0.15 },
+            { kind: 'command', steps: 2, cost: 0.05 },
+          ],
+        },
+      })
+      .mockResolvedValue(null)
+    const line = (id: string): ReactElement => (
+      <MeterProvider scope="scope" sessionId={id} request={request}>
+        <StatsLine nodes={nodes} usage={undefined} cacheHit={0} />
+      </MeterProvider>
+    )
+    const view = render(line('s'))
+    const button = await screen.findByRole('button', { name: /Session billing.*0\.0586/u })
+    expect(request).toHaveBeenCalledTimes(1)
+    fireEvent.click(button)
+    expect(await screen.findByText('Model reply · 3 steps')).toBeDefined()
+    expect(screen.getByText(/0\.15 · 75%/u)).toBeDefined()
+    expect(screen.queryByText(/Cache hit/u)).toBeNull()
+    expect(request).toHaveBeenLastCalledWith(
+      expect.objectContaining({ payload: { sessionId: 's', breakdown: true } }),
+    )
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({ payload: { sessionId: 's' } }))
+    view.rerender(line('next'))
+    expect(screen.queryByText(/0\.0586/u)).toBeNull()
+  })
   it('shows turns, steps, token totals, and cache hit', () => {
     render(
       <StatsLine

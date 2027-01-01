@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TurnTokenUsage } from '@dsh-vscode/timeline'
+import { MeterProvider } from './MeterBill.js'
 import type { Translate } from '../../i18n.js'
 import { TurnUsagePopover, formatCompactTokens, formatUsageCacheHitPercent } from './TurnUsagePopover.js'
 
@@ -23,6 +24,45 @@ const translate: Translate = (key, params = {}) =>
 describe('TurnUsagePopover', () => {
   afterEach(() => cleanup())
 
+  it('loads only an opened turn and keeps charges inside its dialog', async () => {
+    const request = vi.fn().mockResolvedValue({
+      kind: 'plugin.costMeter.bill',
+      bill: {
+        currency: 'CNY',
+        decimals: 4,
+        cost: 0.0012,
+      },
+    })
+    render(
+      <MeterProvider scope="scope" sessionId="s" request={request}>
+        <TurnUsagePopover
+          usage={{ inputTokens: 10, outputTokens: 5, totalTokens: 15 }}
+          translate={translate}
+          startSeq={4}
+          endSeq={10}
+        />
+      </MeterProvider>,
+    )
+    expect(request).not.toHaveBeenCalled()
+    const pill = screen.getByRole('button')
+    fireEvent.click(pill)
+    const dialog = within(screen.getByRole('dialog'))
+    expect(await dialog.findByText(/0\.0012/u)).toBeDefined()
+    expect(dialog.getAllByRole('term').map((row) => row.textContent)).toEqual([
+      'Turn cost',
+      'Uncached input',
+      'Output',
+    ])
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'plugin.costMeter.bill',
+        payload: { sessionId: 's', turn: { startSeq: 4, endSeq: 10 } },
+      }),
+    )
+    expect(pill.textContent).toBe('Usage 15 tok')
+    fireEvent.click(pill)
+    expect(screen.queryByText(/0\.0012/u)).toBeNull()
+  })
   it('formats compact token counts with DSH thresholds', () => {
     expect(formatCompactTokens(0)).toBe('0')
     expect(formatCompactTokens(999)).toBe('999')

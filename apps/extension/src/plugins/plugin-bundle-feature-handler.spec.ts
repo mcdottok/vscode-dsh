@@ -8,12 +8,18 @@ import {
 describe('Plugin Manager feature route', () => {
   it('keeps the optional meter independent of plugin management', async () => {
     const readCostMeter = vi.fn(() => Promise.resolve(null))
-    const bundles = { readCostMeter } as unknown as PluginBundleUseCases
+    const readMeterBill = vi.fn(() => Promise.resolve(null))
+    const bundles = { readCostMeter, readMeterBill } as unknown as PluginBundleUseCases
     const signal = new AbortController().signal
     await expect(
       handlePluginBundleFeatureRequest({ type: 'plugin.costMeter.read', payload: {} }, bundles, signal),
     ).resolves.toEqual({ kind: 'plugin.costMeter', summary: null })
     expect(readCostMeter).toHaveBeenCalledWith(signal)
+    const payload = { sessionId: 's', turn: { startSeq: 2, endSeq: 9 } }
+    await expect(
+      handlePluginBundleFeatureRequest({ type: 'plugin.costMeter.bill', payload }, bundles, signal),
+    ).resolves.toEqual({ kind: 'plugin.costMeter.bill', bill: null })
+    expect(readMeterBill).toHaveBeenCalledWith(payload, signal)
   })
 
   it('returns the live bundle and plugin inventory with availability', async () => {

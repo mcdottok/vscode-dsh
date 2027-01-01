@@ -288,6 +288,7 @@ export function createFeatureRequestHandler(deps: FeatureRequestHandlerDependenc
       return { kind: 'plugin.market.results', ...result }
     }
     if (
+      request.type === 'plugin.costMeter.bill' ||
       request.type === 'plugin.costMeter.read' ||
       request.type === 'plugin.bundles.list' ||
       request.type === 'plugin.registries.list' ||

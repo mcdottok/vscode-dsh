@@ -16,7 +16,7 @@ interface TurnTracking {
   readonly readStepTimings: () => Readonly<Record<string, AssistantTiming>>
   readonly hasClosedTurn: (turn: number) => boolean
   readonly readTurnUsage: (turn: number) => TurnUsageTracking | undefined
-  readonly trackTurnStart: (turn: number, duplicate: boolean) => void
+  readonly trackTurnStart: (turn: number, duplicate: boolean, startSequence: number) => void
   readonly trackStepStart: (turn: number, step: number) => void
   readonly settleUsageAttempt: (
     turn: number,
@@ -67,10 +67,11 @@ export function createTurnTracking(state: Snapshot): TurnTracking {
     if (tracking === undefined) delete turnUsageTracking[key]
     else turnUsageTracking[key] = tracking
   }
-  const trackTurnStart = (turn: number, duplicate: boolean): void => {
+  const trackTurnStart = (turn: number, duplicate: boolean, startSequence: number): void => {
     const previous = readTurnUsage(turn)
     writeTurnUsage(turn, {
       turnStarted: true,
+      startSequence,
       invalid: duplicate || previous !== undefined,
       attempts: previous?.attempts ?? [],
       ...(previous?.active === undefined ? {} : { active: previous.active }),

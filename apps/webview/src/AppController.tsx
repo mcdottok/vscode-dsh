@@ -1151,6 +1151,7 @@ const useAppControllerImpl = () => {
   return {
     active,
     activeRunning,
+    meterKey,
     activeSubagent,
     activeSubagentState,
     adoptExplicitLocaleFromDsh,

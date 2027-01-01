@@ -12,10 +12,12 @@ import {
   pluginInstallNotStartedError,
   type PluginInstallCancellation,
   type PluginRegistry,
+  type MeterQuery,
 } from '@dsh-vscode/domain'
 import { featureResponseSchema } from '@dsh-vscode/webview-protocol'
 
 export type PluginBundleFeatureRequest =
+  | { readonly type: 'plugin.costMeter.bill'; readonly payload: MeterQuery }
   | { readonly type: 'plugin.costMeter.read'; readonly payload: Record<string, never> }
   | { readonly type: 'plugin.bundles.list'; readonly payload: Record<string, never> }
   | { readonly type: 'plugin.registries.list'; readonly payload: Record<string, never> }
@@ -75,6 +77,8 @@ export async function handlePluginBundleFeatureRequest(
   coordinator?: PluginInstallRequestCoordinator,
 ): Promise<unknown> {
   switch (request.type) {
+    case 'plugin.costMeter.bill':
+      return { kind: 'plugin.costMeter.bill', bill: await bundles.readMeterBill(request.payload, signal) }
     case 'plugin.costMeter.read':
       return { kind: 'plugin.costMeter', summary: await bundles.readCostMeter(signal) }
     case 'plugin.bundles.list':

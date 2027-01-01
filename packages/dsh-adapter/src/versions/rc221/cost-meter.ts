@@ -1,4 +1,5 @@
-import type { CostMeterSummary, MeterCalendar, MeterUsage } from '@dsh-vscode/domain'
+import { METER_OPERATIONS, type MeterOperation } from '@dsh-vscode/domain'
+import type { MeterBill, CostMeterSummary, MeterCalendar, MeterUsage } from '@dsh-vscode/domain'
 import { recordOrUndefined as record } from '../../repositories/shared/guards.js'
 
 type Fields = Record<string, unknown>
@@ -13,7 +14,7 @@ function currency(value: unknown): value is string {
 }
 
 // dsh-cost-meter 1.9.120 stores USD totals and optional historical CNY/EUR totals.
-function dailyCost(today: Fields, config: Fields): number | null {
+function dailyCost(today: Fields, config: Fields | Settings): number | null {
   if (!finite(today.cost) || today.cost < 0) return null
   const full = config.showTotalWithPlan === true
   const usd =
@@ -150,4 +151,111 @@ export function projectCostMeter(value: unknown, now: number): CostMeterSummary 
     balance,
     phase: period,
   }
+}
+
+interface Settings {
+  readonly currency: string
+  readonly decimals: number
+  readonly exchangeRate: number
+  readonly showTotalWithPlan: boolean
+  readonly includeSubagentCost: boolean
+  readonly hideTurnCost: boolean
+  readonly hideSessionCostDock: boolean
+  readonly twoDecimals: boolean
+}
+export function meterSettings(state: unknown): Settings | null {
+  const config = record(record(state)?.config)
+  if (!config || !currency(config.currency) || !finite(config.decimals)) return null
+  const rate = config.currency === 'USD' ? 1 : config.exchangeRate
+  if (!finite(rate) || rate <= 0) return null
+  return {
+    currency: config.currency,
+    decimals: Math.min(10, Math.max(0, Math.floor(config.decimals))),
+    exchangeRate: rate,
+    showTotalWithPlan: config.showTotalWithPlan === true,
+    includeSubagentCost: config.includeSubagentCost === true,
+    hideTurnCost: config.hideTurnCost === true,
+    hideSessionCostDock: config.hideSessionCostDock === true,
+    twoDecimals: config.sessionMoneyPrecision === 'two',
+  }
+}
+
+export function projectMeterBill(value: unknown, config: Settings, turn: boolean): MeterBill | null {
+  const bill = record(value)
+  if (bill?.found !== true || bill.inherited === true) return null
+  const { currency, decimals } = config
+  if (!turn) {
+    const own = record(bill.own)
+    if (!own) return null
+    const cost = dailyCost(own, config)
+    const agents = config.includeSubagentCost && bill.subagentCount ? record(bill.subagents) : undefined
+    const agentCost = agents ? dailyCost(agents, config) : 0
+    if (cost === null || agentCost === null) return null
+    return {
+      currency,
+      decimals: config.twoDecimals ? 2 : decimals,
+      cost: cost + agentCost,
+      ...(agents ? { agentCost } : {}),
+    }
+  }
+  // displayCurrency adjusts historical rates, but the wire amounts are still USD equivalents.
+  const amount = (row: Fields): number | null => {
+    const n = config.showTotalWithPlan ? row.cost : row.apiCost
+    return finite(n) && n >= 0 ? n * config.exchangeRate : null
+  }
+  const cost = amount(bill)
+  if (cost === null || !Array.isArray(bill.calls)) return null
+  const agents = config.includeSubagentCost ? record(record(bill.extras)?.agents) : undefined
+  const agentCost = agents ? amount(agents) : 0
+  if (agentCost === null) return null
+  let priced = false
+  for (const raw of bill.calls as unknown[]) {
+    const call = record(raw)
+    if (!call || typeof call.priced !== 'boolean' || amount(call) === null) return null
+    priced ||= call.priced
+  }
+  if (!priced && !agents) return null
+  return { currency, decimals, cost: cost + agentCost }
+}
+
+// Trajectory totals are replay estimates. The ledger can cover a different set of calls.
+export function projectMeterOperations(
+  value: unknown,
+  config: Settings,
+  sessionId: string,
+): MeterBill | null {
+  const snapshot = record(value)
+  if (!snapshot || snapshot.refreshFailed === true) return null
+  let rows = snapshot.operations
+  // The top-level operations include descendants, even with ownOnly set.
+  if (!config.includeSubagentCost && Array.isArray(snapshot.hierarchy) && snapshot.hierarchy.length) {
+    const own = (snapshot.hierarchy as unknown[]).map(record).find((item) => item?.id === sessionId)
+    rows = own?.operations
+  }
+  if (!Array.isArray(rows) || rows.length > 64) return null
+  const groups = new Map<MeterOperation['kind'], MeterOperation>()
+  for (const raw of rows as unknown[]) {
+    const row = record(raw)
+    if (
+      !row ||
+      typeof row.kind !== 'string' ||
+      !finite(row.steps) ||
+      !Number.isSafeInteger(row.steps) ||
+      row.steps <= 0
+    )
+      return null
+    const amount = config.showTotalWithPlan ? row.cost : row.apiCost
+    if (!finite(amount) || amount < 0) return null
+    const kind = METER_OPERATIONS.find((key) => key === row.kind) ?? 'other'
+    const previous = groups.get(kind)
+    groups.set(kind, {
+      kind,
+      steps: (previous?.steps ?? 0) + row.steps,
+      cost: (previous?.cost ?? 0) + amount * config.exchangeRate,
+    })
+  }
+  const operations = [...groups.values()].sort((left, right) => right.cost - left.cost)
+  const cost = operations.reduce((sum, item) => sum + item.cost, 0)
+  if (!finite(cost) || cost <= 0) return null
+  return { currency: config.currency, decimals: config.decimals, cost, operations }
 }

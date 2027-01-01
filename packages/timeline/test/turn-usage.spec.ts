@@ -107,6 +107,8 @@ describe('completed Turn usage evidence', () => {
       expect.objectContaining({
         turn: 1,
         turnCompleted: true,
+        turnStartSequence: 1,
+        turnEndSequence: 5,
         turnUsage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
       }),
     )

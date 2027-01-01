@@ -289,8 +289,45 @@ export interface CostMeterSummary {
   } | null
 }
 
+export const METER_OPERATIONS = [
+  'model',
+  'multi-tool',
+  'command',
+  'read',
+  'write',
+  'local-search',
+  'search',
+  'fetch',
+  'compaction',
+  'coordination',
+  'planning',
+  'job',
+  'tool',
+  'other',
+] as const
+export interface MeterOperation {
+  readonly kind: (typeof METER_OPERATIONS)[number]
+  readonly steps: number
+  readonly cost: number
+}
+
+export interface MeterQuery {
+  readonly breakdown?: true | undefined
+  readonly sessionId: string
+  readonly turn?: { readonly startSeq: number; readonly endSeq: number } | undefined
+}
+
+export interface MeterBill {
+  readonly currency: string
+  readonly decimals: number
+  readonly cost: number
+  readonly agentCost?: number | undefined
+  readonly operations?: readonly MeterOperation[] | undefined
+}
+
 /** Complete RC2 Plugin Manager boundary. Older DSH adapters do not expose it. */
 export interface PluginBundleRepository {
+  readMeterBill?(query: MeterQuery, signal?: AbortSignal): Promise<MeterBill | null>
   readCostMeter?(signal?: AbortSignal): Promise<CostMeterSummary | null>
   /** Only display reads may omit individual malformed rows. Mutation checks use strict reads. */
   listBundles(signal?: AbortSignal, mode?: 'display' | 'strict'): Promise<readonly PluginManagerBundle[]>

@@ -870,7 +870,14 @@ export function renderAnswerUsage(
 ): ReactElement | null {
   if (context.performanceUsage !== 'detailed' || node?.turnCompleted !== true || node.turnUsage === undefined)
     return null
-  return <TurnUsagePopover usage={node.turnUsage} translate={context.t} />
+  return (
+    <TurnUsagePopover
+      startSeq={node.turnStartSequence}
+      endSeq={node.turnEndSequence}
+      usage={node.turnUsage}
+      translate={context.t}
+    />
+  )
 }
 
 function RetryDisclosure(props: {

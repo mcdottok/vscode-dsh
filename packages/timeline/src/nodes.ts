@@ -66,7 +66,8 @@ export type TimelineNode =
       readonly streaming: boolean
       /** Durable event sequence of the assistant message. */
       readonly sequence?: number
-      /** Durable turn/end sequence used to fork through the completed turn. */
+      /** Durable billing boundaries. The end also identifies the fork point. */
+      readonly turnStartSequence?: number | undefined
       readonly turnEndSequence?: number | undefined
       /** DSH coordinates keep step and turn completion separate. */
       readonly turn?: number
@@ -198,6 +199,7 @@ export interface TurnTokenUsage extends TokenUsage {
 
 /** Evidence needed before a completed Turn may expose an aggregate usage row. */
 export interface TurnUsageTracking {
+  readonly startSequence?: number
   readonly turnStarted: boolean
   readonly invalid: boolean
   readonly attempts: readonly TurnUsageAttempt[]

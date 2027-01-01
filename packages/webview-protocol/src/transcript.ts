@@ -280,6 +280,7 @@ export const transcriptNodeSchema = z.discriminatedUnion('kind', [
       messageTime: count.optional(),
       streaming: z.boolean(),
       sequence: count.optional(),
+      turnStartSequence: count.optional(),
       turnEndSequence: count.optional(),
       turn: count.optional(),
       step: count.optional(),

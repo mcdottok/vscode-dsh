@@ -12,6 +12,8 @@ import {
   type PluginRegistryCatalog,
   type PluginSpecInspection,
   type CostMeterSummary,
+  type MeterQuery,
+  type MeterBill,
   type PluginManagerSnapshot,
 } from '@dsh-vscode/domain'
 import type { DshBackend } from '@dsh-vscode/domain'
@@ -31,6 +33,9 @@ export type PluginInstallCancellationRemote = (requestId: string) => Promise<Plu
 export class PluginBundleUseCases {
   public constructor(private readonly backend: DshBackend) {}
 
+  public async readMeterBill(query: MeterQuery, signal?: AbortSignal): Promise<MeterBill | null> {
+    return this.backend.pluginBundles?.readMeterBill?.(query, signal) ?? null
+  }
   public async readCostMeter(signal?: AbortSignal): Promise<CostMeterSummary | null> {
     return this.backend.pluginBundles?.readCostMeter?.(signal) ?? null
   }

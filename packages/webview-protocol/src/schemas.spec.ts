@@ -9,6 +9,32 @@ import { featureHostEventSchema, featureRequestSchema, featureResponseSchema } f
 import { transcriptNodeSchema } from './transcript.js'
 
 describe('turn usage route protocol', () => {
+  it('binds a bill to a session and an optional pair of ordered durable boundaries', () => {
+    const query = { type: 'plugin.costMeter.bill', requestId: 'meter-1' }
+    const payload = { sessionId: 's' }
+    expect(featureRequestSchema.safeParse({ ...query, payload }).success).toBe(true)
+    expect(
+      featureRequestSchema.safeParse({ ...query, payload: { ...payload, breakdown: true } }).success,
+    ).toBe(true)
+    expect(
+      featureRequestSchema.safeParse({
+        ...query,
+        payload: { ...payload, breakdown: true, turn: { startSeq: 1, endSeq: 5 } },
+      }).success,
+    ).toBe(false)
+    expect(
+      featureRequestSchema.safeParse({ ...query, payload: { ...payload, turn: { startSeq: 0, endSeq: 8 } } })
+        .success,
+    ).toBe(true)
+    for (const turn of [
+      { startSeq: 1 },
+      { startSeq: 8, endSeq: 1 },
+      { startSeq: -1, endSeq: 3 },
+      { startSeq: 1, endSeq: 2, path: 'private' },
+    ]) {
+      expect(featureRequestSchema.safeParse({ ...query, payload: { ...payload, turn } }).success).toBe(false)
+    }
+  })
   const assistantMessage = (turnUsage: Record<string, unknown>): Record<string, unknown> => ({
     kind: 'assistant-message',
     id: 'assistant-usage-1',

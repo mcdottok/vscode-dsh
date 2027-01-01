@@ -14,6 +14,7 @@ export function closeTurn(
   reason: Extract<BackendEvent, { readonly type: 'turn.ended' }>['reason'],
   failure: Extract<BackendEvent, { readonly type: 'turn.ended' }>['failure'],
   sequence: number,
+  startSequence: number | undefined,
   turnUsage: TurnTokenUsage | undefined,
 ): void {
   for (let index = 0; index < nodes.length; index += 1) {
@@ -79,6 +80,7 @@ export function closeTurn(
     nodes[index] = {
       ...node,
       turnCompleted,
+      turnStartSequence: turnCompleted ? startSequence : undefined,
       turnEndSequence: turnCompleted ? sequence : undefined,
       turnUsage: index === closingIndex ? turnUsage : undefined,
     }
@@ -116,7 +118,13 @@ export function invalidateTurnTail(nodes: TimelineNode[], turn: number): void {
   for (let index = 0; index < nodes.length; index += 1) {
     const node = nodes[index]
     if (node?.kind === 'assistant-message' && node.turn === turn)
-      nodes[index] = { ...node, turnCompleted: false, turnEndSequence: undefined, turnUsage: undefined }
+      nodes[index] = {
+        ...node,
+        turnCompleted: false,
+        turnStartSequence: undefined,
+        turnEndSequence: undefined,
+        turnUsage: undefined,
+      }
   }
 }
 

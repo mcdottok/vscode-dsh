@@ -1,6 +1,9 @@
-.dsh-stats-line--focused {
+.dsh-stats-line.dsh-stats-line--focused {
+  container: stats / inline-size;
+  display: flex;
+  flex-wrap: nowrap;
   justify-content: center;
-  gap: 4px 12px;
+  gap: clamp(4px, 2%, 12px);
 }
 .dsh-stats-pill {
   display: inline-flex;
@@ -16,6 +19,11 @@
   font: inherit;
   line-height: 20px;
   font-variant-numeric: tabular-nums;
+}
+.dsh-stats-pill--cost {
+  box-sizing: border-box;
+  flex: 0 1 11.5em;
+  justify-content: center;
 }
 .dsh-stats-pill > .dsh-icon {
   flex: none;
@@ -102,7 +110,41 @@ button.dsh-stats-pill[aria-expanded='true'] {
 
 .dsh-unified-composer .dsh-stats-line--focused {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   overflow: visible;
-  white-space: normal;
+  white-space: nowrap;
+}
+
+/* Size against the composer, which can be narrower than the Webview. */
+@container stats (width < 40em) {
+  .dsh-stats-pill--cost {
+    flex-basis: 7.75em;
+  }
+  .dsh-stats-pill {
+    padding-inline: 4px;
+    gap: 4px;
+  }
+  .dsh-stats-pill > [data-compact-label] > span {
+    display: none;
+  }
+  .dsh-stats-pill > [data-compact-label]::before {
+    content: attr(data-compact-label);
+  }
+}
+
+@container stats (width < 23em) {
+  .dsh-stats-pill:first-child:not(:only-child) > [data-compact-label] {
+    display: none;
+  }
+  .dsh-stats-pill:first-child:not(:only-child) {
+    flex: none;
+  }
+}
+@container stats (width < 16em) {
+  .dsh-stats-pill:not(:last-child) > [data-compact-label] {
+    display: none;
+  }
+  .dsh-stats-pill:not(:last-child) {
+    flex: none;
+  }
 }

@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { METER_OPERATIONS } from '@dsh-vscode/domain'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -417,6 +418,7 @@ describe('webview translation keys', () => {
     const camel = (value: string): string =>
       value.replace(/-([a-z])/gu, (_match, letter: string) => letter.toUpperCase())
     const prefixes: readonly (readonly [string, readonly string[]])[] = [
+      ['meter.operation.', METER_OPERATIONS],
       ['changes.status.', changeSummarySchema.shape.status.options],
       ['changes.evidence.', changeSummarySchema.shape.evidence.options.map(camel)],
       ['changes.application.', changeSummarySchema.shape.applicationState.options.map(camel)],

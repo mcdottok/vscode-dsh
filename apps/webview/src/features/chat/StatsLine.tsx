@@ -1,9 +1,10 @@
-import { memo, useMemo, useState, type ReactElement } from 'react'
+import { memo, useCallback, useMemo, useState, type ReactElement } from 'react'
 import type { SessionStatsProjection, TokenUsage } from '@dsh-vscode/domain'
 import { cacheHitPercent } from '@dsh-vscode/timeline'
 import type { TimelineNode } from '@dsh-vscode/timeline'
 import { useI18n } from '../../i18n.js'
 import type { PerformanceUsageMode } from '../../app/ui-preferences.js'
+import { SessionCost } from './MeterBill.js'
 import { statisticsRows } from './StatsDetails.js'
 import { StatsLineVisibility, StatsPopover } from './StatsPopover.js'
 import { AnimatedDisclosure } from '../../components/common/AnimatedDisclosure.js'
@@ -148,12 +149,14 @@ function FocusedStatsLine(props: {
   readonly usage: TokenUsage | undefined
 }): ReactElement {
   const { t, locale } = useI18n()
-  const [openDetail, setOpenDetail] = useState<'time' | 'tokens' | undefined>()
+  const [openDetail, setOpenDetail] = useState<'time' | 'tokens' | 'cost' | undefined>()
+  const onCostOpenChange = useCallback((open: boolean) => setOpenDetail(open ? 'cost' : undefined), [])
   const totalTokens = props.usage?.totalTokens
   return (
     <div className="dsh-stats-line dsh-stats-line--focused" role="group" aria-label={t('stats.aria')}>
       <StatsPopover
         label={props.counts}
+        compactLabel={props.roundsAndSteps}
         title={t('stats.performanceDetails')}
         summary={props.roundsAndSteps}
         icon="clock"
@@ -164,6 +167,11 @@ function FocusedStatsLine(props: {
       {props.usage === undefined ? null : (
         <StatsPopover
           label={props.usageLabel}
+          compactLabel={
+            totalTokens === undefined
+              ? `${props.cachePercent}%`
+              : t('stats.tokenAmount', { count: formatTokens(totalTokens) })
+          }
           title={t('stats.tokenDetails')}
           summary={
             totalTokens === undefined
@@ -179,6 +187,11 @@ function FocusedStatsLine(props: {
           onOpenChange={(open) => setOpenDetail(open ? 'tokens' : undefined)}
         />
       )}
+      <SessionCost
+        revision={JSON.stringify([props.stats.turns, props.stats.steps, totalTokens])}
+        open={openDetail === 'cost'}
+        onOpenChange={onCostOpenChange}
+      />
     </div>
   )
 }

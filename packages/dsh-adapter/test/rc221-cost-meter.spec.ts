@@ -129,6 +129,99 @@ describe('optional cost meter', () => {
       ),
     ).toBeNull()
   })
+  it('uses the ledger for session totals and the durable range for individual calls', async () => {
+    const { repo, remote } = fixture([active])
+    await repo.readCostMeter()
+    const usage = { input: 10, output: 5, cacheRead: 90, cacheWrite: 0, calls: 2 }
+    remote.mockResolvedValueOnce({
+      ok: true,
+      value: { found: true, own: { ...usage, cost: 1, apiCost: 0.1, apiCostCny: 0.65, title: 'private' } },
+    })
+    expect(await repo.readMeterBill({ sessionId: 's' })).toEqual({
+      cost: 0.65,
+      currency: 'CNY',
+      decimals: 4,
+    })
+    expect(remote).toHaveBeenLastCalledWith(
+      'costMeter/getSessionCost',
+      { sessionId: 's' },
+      expect.any(AbortSignal),
+    )
+    remote.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        found: true,
+        cost: 2,
+        apiCost: 0.5,
+        calls: [
+          { apiCost: 0.25, priced: true, model: 'private' },
+          { apiCost: 0.25, priced: true, retry: true },
+        ],
+      },
+    })
+    const turn = { startSeq: 4, endSeq: 12 }
+    expect(await repo.readMeterBill({ sessionId: 's', turn })).toEqual({
+      cost: 3.5,
+      currency: 'CNY',
+      decimals: 4,
+    })
+    expect(remote).toHaveBeenLastCalledWith(
+      'costMeter/getTurnCost',
+      { sessionId: 's', ...turn, displayCurrency: 'CNY' },
+      expect.any(AbortSignal),
+    )
+    expect(remote).toHaveBeenCalledTimes(4)
+    for (const value of [
+      { found: false },
+      { found: true, inherited: true },
+      { found: true, apiCost: 1, calls: [{ apiCost: -1, priced: true }] },
+    ]) {
+      remote.mockResolvedValueOnce({ ok: true, value })
+      expect(await repo.readMeterBill({ sessionId: 's', turn })).toBeNull()
+    }
+  })
+  it('reads only the selected session operations and strips log identifiers', async () => {
+    const { repo, remote } = fixture([active])
+    await repo.readCostMeter()
+    remote.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        operations: [{ kind: 'command', steps: 5, apiCost: 9 }],
+        hierarchy: [
+          {
+            id: 's',
+            operations: [
+              { kind: 'model', steps: 3, cost: 4, apiCost: 0.25, tools: ['private'] },
+              { kind: 'unknown', steps: 1, apiCost: 0.5 },
+            ],
+          },
+        ],
+      },
+    })
+    expect(await repo.readMeterBill({ sessionId: 's', breakdown: true })).toEqual({
+      cost: 5.25,
+      currency: 'CNY',
+      decimals: 4,
+      operations: [
+        { kind: 'other', steps: 1, cost: 3.5 },
+        { kind: 'model', steps: 3, cost: 1.75 },
+      ],
+    })
+    expect(remote).toHaveBeenLastCalledWith(
+      'costMeter/getSessionTrajectory',
+      { query: { sessionId: 's', basis: 'api', displayCurrency: 'CNY', offset: 10000000 } },
+      expect.any(AbortSignal),
+    )
+  })
+  it('respects the separate billing visibility preferences', async () => {
+    const { repo, remote } = fixture([active], {
+      ...state,
+      config: { ...config, hideTurnCost: true, hideSessionCostDock: true },
+    })
+    expect(await repo.readMeterBill({ sessionId: 's' })).toBeNull()
+    expect(await repo.readMeterBill({ sessionId: 's', turn: { startSeq: 1, endSeq: 3 } })).toBeNull()
+    expect(remote).toHaveBeenCalledTimes(2)
+  })
   it('only reads an active plugin', async () => {
     for (const plugins of [
       [],

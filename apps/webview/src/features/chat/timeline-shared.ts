@@ -87,6 +87,7 @@ export interface AssistantTurnNode {
   readonly markdown: string
   readonly streaming: boolean
   readonly sequence?: number
+  readonly turnStartSequence?: number | undefined
   readonly turnEndSequence?: number | undefined
   readonly turn?: number
   readonly step?: number

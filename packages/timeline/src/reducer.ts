@@ -155,7 +155,7 @@ export function reduceTimeline(
         invalidateTurnTail(nodes, event.turn)
         if (typeof turnDurations?.[event.turn] === 'number')
           turnDurations = { ...turnDurations, [event.turn]: null }
-        trackTurnStart(event.turn, wasClosed)
+        trackTurnStart(event.turn, wasClosed, input.sequence)
       }
       turnTracking.activeTurn = event.turn
       if (event.time !== undefined) turnTracking.activeTurnStartedAt = event.time
@@ -183,6 +183,7 @@ export function reduceTimeline(
         event.reason,
         event.failure,
         input.sequence,
+        readTurnUsage(event.turn)?.startSequence,
         event.reason === 'completed' || event.reason === 'forked'
           ? completeTurnUsage(readTurnUsage(event.turn))
           : undefined,

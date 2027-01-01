@@ -1,3 +1,4 @@
+import { METER_OPERATIONS } from '@dsh-vscode/domain'
 import { z } from 'zod'
 import { editorIntegrationStatusSchema } from './feature-editor.js'
 import {
@@ -46,6 +47,7 @@ import { contextKind, promptTemplateVariable } from './feature-requests.js'
 import { modsBandSnapshotSchema } from './feature-mods-band.js'
 
 const usageCount = z.number().int().nonnegative()
+const meterAmount = z.number().finite().nonnegative()
 const meterUsage = z
   .object({
     input: usageCount,
@@ -231,6 +233,33 @@ export const featureResponsePayloadSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('question.answer'), accepted: z.boolean() }).strict(),
   z.object({ kind: z.literal('schedule.updated'), result: scheduleUpdatePayloadSchema }).strict(),
   z.object({ kind: z.literal('schedule.deleted'), result: scheduleDeletePayloadSchema }).strict(),
+  z
+    .object({
+      kind: z.literal('plugin.costMeter.bill'),
+      bill: z
+        .object({
+          currency: z.string().regex(/^[A-Z]{3}$/),
+          decimals: z.number().int().min(0).max(10),
+          cost: meterAmount,
+          agentCost: meterAmount.optional(),
+          operations: z
+            .array(
+              z
+                .object({
+                  kind: z.enum(METER_OPERATIONS),
+                  steps: z.number().int().positive().safe(),
+                  cost: meterAmount,
+                })
+                .strict(),
+            )
+            .min(1)
+            .max(METER_OPERATIONS.length)
+            .optional(),
+        })
+        .strict()
+        .nullable(),
+    })
+    .strict(),
   z
     .object({
       kind: z.literal('plugin.costMeter'),

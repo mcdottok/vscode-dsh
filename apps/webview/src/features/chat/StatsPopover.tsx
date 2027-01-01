@@ -10,6 +10,8 @@ export const StatsLineVisibility = createContext(true)
 /** A quiet reading with a separate, bounded detail surface, as in DSH's StatsPills. */
 export function StatsPopover(props: {
   readonly label: string
+  readonly compactLabel?: string
+  readonly sessionCost?: boolean
   readonly title: string
   readonly summary: string | undefined
   readonly icon: IconName
@@ -55,11 +57,20 @@ export function StatsPopover(props: {
       if (panel?.contains(document.activeElement)) anchor?.focus()
     }
   }, [open, positionReady])
+  const pillClass = props.sessionCost ? 'dsh-stats-pill dsh-stats-pill--cost' : 'dsh-stats-pill'
+  const label =
+    props.compactLabel === undefined ? (
+      <span>{props.label}</span>
+    ) : (
+      <span data-compact-label={props.compactLabel}>
+        <span>{props.label}</span>
+      </span>
+    )
   if (props.rows.length === 0)
     return (
-      <span className="dsh-stats-pill">
+      <span className={pillClass} title={props.compactLabel === undefined ? undefined : props.label}>
         <Icon name={props.icon} />
-        <span>{props.label}</span>
+        {label}
       </span>
     )
   return (
@@ -67,7 +78,8 @@ export function StatsPopover(props: {
       <button
         ref={anchorRef}
         type="button"
-        className="dsh-stats-pill"
+        className={pillClass}
+        title={props.compactLabel === undefined ? undefined : props.label}
         aria-label={`${props.title}: ${props.label}`}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -75,7 +87,7 @@ export function StatsPopover(props: {
         onClick={() => props.onOpenChange(!open)}
       >
         <Icon name={props.icon} />
-        <span>{props.label}</span>
+        {label}
       </button>
       {open && typeof document !== 'undefined'
         ? createPortal(

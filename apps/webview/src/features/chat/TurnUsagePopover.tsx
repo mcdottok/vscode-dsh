@@ -2,6 +2,7 @@ import { useState, type ReactElement } from 'react'
 import type { TurnTokenUsage } from '@dsh-vscode/timeline'
 import { billedInputTokens } from '@dsh-vscode/timeline'
 import type { Translate } from '../../i18n.js'
+import { useTurnCostRows } from './MeterBill.js'
 import { StatsPopover } from './StatsPopover.js'
 import type { StatisticsRow } from './StatsDetails.js'
 import { formatExactTokens } from './timeline-labels.js'
@@ -34,11 +35,14 @@ export function formatUsageCacheHitPercent(usage: TurnTokenUsage): string | null
 
 /** A turn's settled token spend, with exact and attributed details behind one quiet pill. */
 export function TurnUsagePopover(props: {
+  readonly startSeq?: number | undefined
+  readonly endSeq?: number | undefined
   readonly usage: TurnTokenUsage
   readonly translate: Translate
 }): ReactElement {
   const [open, setOpen] = useState(false)
   const { usage, translate } = props
+  const costs = useTurnCostRows(open, props.startSeq, props.endSeq)
   const route = usage.routes?.map((item) => `${item.provider}/${item.model}`).join(', ')
   const hit = formatUsageCacheHitPercent(usage)
   const reasoning =
@@ -46,6 +50,7 @@ export function TurnUsagePopover(props: {
       ? ''
       : ` (${translate('timeline.turnUsage.reasoning')} ${formatExactTokens(usage.reasoningTokens)})`
   const rows: StatisticsRow[] = [
+    ...costs,
     ...(route === undefined || route === ''
       ? []
       : [{ label: translate('timeline.turnUsage.model'), value: route }]),

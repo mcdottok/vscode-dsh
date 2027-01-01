@@ -501,6 +501,27 @@ export const featureRequestSchema = z.discriminatedUnion('type', [
     .strict(),
   z
     .object({
+      type: z.literal('plugin.costMeter.bill'),
+      ...featureRequestBase,
+      payload: z
+        .object({
+          sessionId: id,
+          breakdown: z.literal(true).optional(),
+          turn: z
+            .object({
+              startSeq: z.number().int().nonnegative().safe(),
+              endSeq: z.number().int().nonnegative().safe(),
+            })
+            .strict()
+            .refine(({ startSeq, endSeq }) => endSeq > startSeq)
+            .optional(),
+        })
+        .strict()
+        .refine(({ turn, breakdown }) => !turn || !breakdown),
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal('plugin.costMeter.read'),
       ...featureRequestBase,
       payload: z.object({}).strict(),
