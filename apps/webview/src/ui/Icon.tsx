@@ -3,6 +3,7 @@ import { pencilIconPath, terminalIconPath } from '@dsh-vscode/ui'
 
 export type IconName =
   | 'add'
+  | 'agent-team'
   | 'bug'
   | 'alert'
   | 'analysis'
@@ -482,6 +483,17 @@ function renderIcon(name: IconName): ReactElement {
           <path d="M5 7h14" />
           <path d="M9 7V4.5h6V7M7 7l.8 13h8.4L17 7" />
           <path d="M10 10.5v6M14 10.5v6" />
+        </>
+      )
+    case 'agent-team':
+      return (
+        <>
+          <path d="M9 4v2" />
+          <rect x="4" y="6" width="10" height="7" rx="2.5" />
+          <path d="M7.25 9.5h.01M10.75 9.5h.01" />
+          <path d="M3.5 19.5a5.5 5.5 0 0 1 11 0" />
+          <path d="M16.5 7.5a2.2 2.2 0 1 1 0 4.4" />
+          <path d="M17.25 14.75a4 4 0 0 1 3.25 4.75" />
         </>
       )
     case 'users':

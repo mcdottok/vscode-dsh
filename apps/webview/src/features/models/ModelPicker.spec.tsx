@@ -57,6 +57,7 @@ describe('DSH model selection behavior', () => {
     openRoot()
     const toggle = screen.getByRole('menuitemcheckbox', { name: 'Agent Teams', checked: false })
     expect(screen.queryByText('Off')).toBeNull()
+    expect(document.querySelector('.dsh-model-picker__team-indicator')).toBeNull()
     fireEvent.keyDown(screen.getByRole('menuitem', { name: /^Model/u }), { key: 'ArrowDown' })
     expect(document.activeElement).toBe(toggle)
     await act(async () => {
@@ -69,6 +70,10 @@ describe('DSH model selection behavior', () => {
     view.rerender(picker({ agentTeam: { enabled: true, onChange } }))
     expect(toggle.getAttribute('aria-checked')).toBe('true')
     expect(screen.queryByText('On')).toBeNull()
+    const trigger = screen.getByRole('button', { name: /^Model and reasoning:/u })
+    expect(trigger.dataset.agentTeam).toBe('true')
+    expect(trigger.querySelector('.dsh-model-picker__team-indicator')).not.toBeNull()
+    expect(trigger.title).toContain('Agent Teams')
     fireEvent.click(toggle)
     expect((await screen.findByRole('alert')).textContent).toContain(
       'Could not confirm the Agent Teams setting was saved',

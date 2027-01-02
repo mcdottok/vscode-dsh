@@ -357,7 +357,11 @@ export const ModelPicker = memo(function ModelPicker(props: ModelPickerProps): R
 
   const agentTeam = props.agentTeam
   const agentTeamState = agentTeam?.enabled
+  const agentTeamActive = agentTeamState === true
   const teamHint = agentTeam?.savesDefault ? t('model.agentTeamDefaultHint') : t('model.agentTeamHint')
+  const triggerTitle = agentTeamActive
+    ? `${t('model.select')}: ${currentLabel} · ${t('model.agentTeam')}`
+    : `${t('model.select')}: ${currentLabel}`
   return (
     <div
       ref={rootRef}
@@ -366,12 +370,13 @@ export const ModelPicker = memo(function ModelPicker(props: ModelPickerProps): R
       <button
         ref={triggerRef}
         className="dsh-select-menu__trigger"
+        data-agent-team={agentTeamActive ? 'true' : undefined}
         type="button"
         aria-label={`${t('model.aria')}: ${currentLabel}`}
         aria-controls={menuId}
         aria-expanded={open}
         aria-haspopup="menu"
-        title={`${t('model.select')}: ${currentLabel}`}
+        title={triggerTitle}
         disabled={props.disabled === true}
         aria-disabled={applying}
         onClick={() => {
@@ -383,7 +388,19 @@ export const ModelPicker = memo(function ModelPicker(props: ModelPickerProps): R
       >
         {props.showIcon === false ? null : <Icon name="model" />}
         <span className="dsh-select-menu__trigger-text">{currentLabel}</span>
-        <span className="dsh-select-menu__trigger-label">{currentLabel}</span>
+        <span className="dsh-select-menu__trigger-label">
+          {agentTeamActive ? (
+            <>
+              <span className="dsh-model-picker__route">{routeLabel}</span>
+              <Icon name="agent-team" className="dsh-model-picker__team-indicator" />
+              {effortLabel === undefined ? null : (
+                <span className="dsh-model-picker__effort">{effortLabel}</span>
+              )}
+            </>
+          ) : (
+            currentLabel
+          )}
+        </span>
         <Icon name="chevron-down" className="dsh-select-menu__chevron" />
       </button>
       {open ? (

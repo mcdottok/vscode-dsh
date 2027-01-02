@@ -71,6 +71,7 @@ import type {
   RunningInputMode,
   SessionExportOptions,
   SessionPage,
+  SessionProjectionValues,
   SessionSummary,
   SettingsPathOperation,
   TaskListScope,
@@ -81,7 +82,7 @@ import type {
   UserQuestion,
   WorkspaceSummary,
 } from '@dsh-vscode/domain'
-import type { TimelineState } from '@dsh-vscode/timeline'
+import type { TimelineNode, TimelineState } from '@dsh-vscode/timeline'
 import type { JobFollowState } from './job-follow.js'
 import type { PluginInstallInput, PluginInstallRecoveryState } from '../plugin-install-recovery.js'
 import type { SessionModelDirectoryState } from './model-directory-state.js'
@@ -607,6 +608,17 @@ export interface AppActions {
   recoverPluginInstall(): Promise<void>
   /** Lazily load one parent's subagent catalog level (`subagent.list`). */
   loadSubagentChildren(this: void, sessionId: string): Promise<SubagentCatalog | undefined>
+  /** Lazily read a child subagent's history & projection for inline preview without opening it. */
+  loadSubagentPreview?(
+    this: void,
+    sessionId: string,
+  ): Promise<
+    | {
+        readonly nodes: readonly TimelineNode[]
+        readonly projection?: SessionProjectionValues
+      }
+    | undefined
+  >
   /** Run the host-mediated save flow for one session (`session.export`). */
   exportSession(options: SessionExportOptions): Promise<void>
   /** Ask the Host to move one editor chat and its draft to the side bar. */

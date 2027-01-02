@@ -2009,10 +2009,8 @@ describe('App connected rendering', () => {
     const { container } = render(<App />)
     const topbar = within(container.querySelector<HTMLElement>('.dsh-conversation__topbar')!)
     const header = within(container.querySelector<HTMLElement>('.dsh-app-toolbar')!)
-    const subagentTrigger = topbar.getByRole('button', { name: 'Subagents: 1' })
-    expect(topbar.getByRole('tablist').nextElementSibling?.contains(subagentTrigger)).toBe(true)
-    fireEvent.click(subagentTrigger)
-    fireEvent.click(topbar.getByRole('treeitem', { name: 'Grandchild · One-shot · Inactive' }))
+    fireEvent.click(topbar.getByRole('tab', { name: 'Team' }))
+    fireEvent.doubleClick(screen.getByRole('button', { name: 'Grandchild · One-shot · Inactive' }))
     expect(openSubagent).toHaveBeenCalledWith(grandchild, true, [])
 
     expect(topbar.queryByRole('navigation')).toBeNull()

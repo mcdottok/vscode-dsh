@@ -139,6 +139,38 @@
   white-space: nowrap;
 }
 
+:root
+  .dsh-app
+  .dsh-session-controls--model
+  .dsh-select-menu__trigger[data-agent-team='true']
+  .dsh-select-menu__trigger-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+:root .dsh-app .dsh-session-controls--model .dsh-model-picker__route {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root .dsh-app .dsh-session-controls--model .dsh-model-picker__team-indicator {
+  flex: none;
+  color: var(--dsh-accent-line);
+}
+
+:root
+  .dsh-app
+  .dsh-session-controls--model
+  .dsh-select-menu__trigger[data-agent-team='true']
+  :is(.dsh-model-picker__effort, .dsh-select-menu__chevron) {
+  flex: none;
+  color: var(--dsh-accent-line);
+}
+
 :root .dsh-app .dsh-session-controls--permission .dsh-session-controls__access-picker {
   min-width: 0;
   max-width: 12rem;

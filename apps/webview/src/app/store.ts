@@ -49,7 +49,7 @@ import { parsePluginInventory } from './store/plugin-parsers.js'
 import { isSessionSummary, readPersistedWebviewState } from './store/session-guards.js'
 import { clearedActiveSession, type ProjectionSequenceIndex } from './store/session-projection.js'
 import { refreshSessions, selectStartupSessionId } from './store/session-registry.js'
-import { isSubagentView, parseSubagentCatalog } from './store/subagent.js'
+import { isSubagentView, parseSubagentCatalog, parseSubagentHistory } from './store/subagent.js'
 import { object } from './store/unknown-record.js'
 import { isStreamingTextAppend } from './store/streaming-notifications.js'
 import { createReadingSync } from './store/reading-sync.js'
@@ -1222,6 +1222,25 @@ export function createAppStore(client = new ProtocolClient(getVsCodeApi())): App
           current.activeSessionId === sessionId ? { ...current, subagents: catalog } : current,
         )
       return catalog
+    },
+    loadSubagentPreview: async (sessionId) => {
+      const version = openVersion
+      try {
+        const history = parseSubagentHistory(
+          await client.request<unknown>({
+            type: 'subagent.history',
+            requestId: requestId(),
+            payload: { sessionId },
+          }),
+        )
+        if (disposed || version !== openVersion) return undefined
+        return {
+          nodes: history.transcript.nodes,
+          ...(history.projection === undefined ? {} : { projection: history.projection.values }),
+        }
+      } catch {
+        return undefined
+      }
     },
     featureRequest: <T>(request: FeatureRequest): Promise<T> => client.featureRequest<T>(request),
     subscribeFeature: (listener) => client.subscribeFeature(listener),

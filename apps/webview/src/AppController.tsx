@@ -195,7 +195,7 @@ const useAppControllerImpl = () => {
   const wideSidebarViewport = useWideSidebarViewport()
   const sidebarTriggerRef = useRef<HTMLButtonElement>(null)
   const conversationActionsTriggerRef = useRef<HTMLButtonElement>(null)
-  const [conversationView, setConversationView] = useState<'chat' | 'trajectory'>('chat')
+  const [conversationView, setConversationView] = useState<'chat' | 'trajectory' | 'team'>('chat')
   const [dshEventVisibility, setDshEventVisibility] = useState<{
     readonly sessionId: string | undefined
     readonly visible: boolean
@@ -230,24 +230,29 @@ const useAppControllerImpl = () => {
     setError,
     t,
   })
-  const onConversationTabKeyDown = useCallback((event: ReactKeyboardEvent<HTMLButtonElement>): void => {
-    const current = event.currentTarget.dataset.conversationView
-    if (current !== 'chat' && current !== 'trajectory') return
-    const views: readonly ('chat' | 'trajectory')[] = ['chat', 'trajectory']
-    const currentIndex = views.indexOf(current)
-    let nextIndex: number | undefined
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (currentIndex + 1) % views.length
-    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp')
-      nextIndex = (currentIndex - 1 + views.length) % views.length
-    else if (event.key === 'Home') nextIndex = 0
-    else if (event.key === 'End') nextIndex = views.length - 1
-    if (nextIndex === undefined) return
-    event.preventDefault()
-    const next = views[nextIndex]
-    if (next === undefined) return
-    setConversationView(next)
-    document.getElementById(CONVERSATION_VIEW_IDS[next].tab)?.focus()
-  }, [])
+  const onConversationTabKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
+      const current = event.currentTarget.dataset.conversationView
+      if (current !== 'chat' && current !== 'trajectory' && current !== 'team') return
+      const views: readonly ('chat' | 'trajectory' | 'team')[] =
+        state.subagents.entries.length > 0 ? ['chat', 'trajectory', 'team'] : ['chat', 'trajectory']
+      const currentIndex = views.indexOf(current)
+      let nextIndex: number | undefined
+      if (event.key === 'ArrowRight' || event.key === 'ArrowDown')
+        nextIndex = (currentIndex + 1) % views.length
+      else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp')
+        nextIndex = (currentIndex - 1 + views.length) % views.length
+      else if (event.key === 'Home') nextIndex = 0
+      else if (event.key === 'End') nextIndex = views.length - 1
+      if (nextIndex === undefined) return
+      event.preventDefault()
+      const next = views[nextIndex]
+      if (next === undefined) return
+      setConversationView(next)
+      document.getElementById(CONVERSATION_VIEW_IDS[next].tab)?.focus()
+    },
+    [state.subagents.entries.length],
+  )
 
   const localConversationFontSizePx = legacyConversationFontSizePx(conversationFontSize)
   const conversationFontStyle = {

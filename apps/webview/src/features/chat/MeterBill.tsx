@@ -50,6 +50,25 @@ function createSessionCache() {
   })
 }
 
+export async function fetchSessionMeterBill(
+  request: (input: FeatureRequest) => Promise<unknown>,
+  sessionId: string,
+  query: Omit<MeterQuery, 'sessionId'> = {},
+): Promise<MeterBill | null> {
+  try {
+    const result = featureResponsePayloadSchema.safeParse(
+      await request({
+        type: 'plugin.costMeter.bill',
+        requestId: requestId(),
+        payload: { sessionId, ...query },
+      }),
+    )
+    return result.success && result.data.kind === 'plugin.costMeter.bill' ? result.data.bill : null
+  } catch {
+    return null
+  }
+}
+
 export function MeterProvider({
   scope,
   sessionId,
@@ -64,20 +83,7 @@ export function MeterProvider({
   const cache = useMemo(() => (scope ? createSessionCache() : undefined), [scope])
   const read = useMemo<SessionReader | undefined>(() => {
     if (!cache || !sessionId) return undefined
-    return cache(sessionId, async (query) => {
-      try {
-        const result = featureResponsePayloadSchema.safeParse(
-          await request({
-            type: 'plugin.costMeter.bill',
-            requestId: requestId(),
-            payload: { sessionId, ...query },
-          }),
-        )
-        return result.success && result.data.kind === 'plugin.costMeter.bill' ? result.data.bill : null
-      } catch {
-        return null
-      }
-    })
+    return cache(sessionId, (query) => fetchSessionMeterBill(request, sessionId, query))
   }, [cache, sessionId, request])
   return <MeterContext.Provider value={read}>{children}</MeterContext.Provider>
 }

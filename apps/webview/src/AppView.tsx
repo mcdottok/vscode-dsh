@@ -25,7 +25,8 @@ import { SessionInspector } from './features/inspector/SessionInspector.js'
 import type { AppNotice } from './features/shell/AppNotices.js'
 import { AppHeader } from './features/shell/AppHeader.js'
 import { SessionLineage } from './features/subagents/SessionLineage.js'
-import { SubagentDrawer } from './features/subagents/SubagentDrawer.js'
+import { AgentTeamTopology } from './features/subagents/AgentTeamTopology.js'
+import { fetchSessionMeterBill } from './features/chat/MeterBill.js'
 import { ExportDialog } from './features/export/ExportDialog.js'
 import { GoalsTasksStrip } from './features/goals/GoalsTasksStrip.js'
 import { Timeline } from './features/chat/Timeline.js'
@@ -239,6 +240,10 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
     animation.playbackRate = 1 / scale
     return () => animation.cancel()
   }, [activeSessionId])
+  const readCostBill = useCallback(
+    (sessionId: string) => fetchSessionMeterBill(store.featureRequest, sessionId),
+    [store],
+  )
   const renameHeaderSession = useCallback(
     async (sessionId: string, title: string) => {
       try {
@@ -259,13 +264,15 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
           active?.modelLabel,
         )
   const { sessions: sessionList, subagents: subagentCatalog } = state
-  const runningChildren = useMemo(() => {
-    if (activeRunning || active === undefined || activeSubagent !== undefined) return 0
+  const teamBadge = useMemo(() => {
+    if (active === undefined) return { total: 0, running: 0 }
+    const childIds = new Set<string>()
     const runningIds = new Set<string>()
     const knownDirectIds = new Set<string>()
     for (const child of subagentCatalog.entries) {
       if (child.kind !== 'child' || child.parentSessionId !== active.id) continue
       knownDirectIds.add(child.id)
+      childIds.add(child.id)
       if (child.activity === 'running') runningIds.add(child.id)
     }
     const childrenByParent = new Map<string, (typeof sessionList)[number][]>()
@@ -281,14 +288,16 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
       for (const child of childrenByParent.get(parentId) ?? []) {
         if (visited.has(child.id)) continue
         visited.add(child.id)
+        childIds.add(child.id)
         queue.push(child.id)
         // Prefer the authoritative direct-child catalog when present for direct children.
         if (child.parentSessionId === active.id && knownDirectIds.has(child.id)) continue
         if (child.status === 'running') runningIds.add(child.id)
       }
     }
-    return runningIds.size
-  }, [active, activeRunning, activeSubagent, sessionList, subagentCatalog.entries])
+    return { total: childIds.size, running: runningIds.size }
+  }, [active, sessionList, subagentCatalog.entries])
+  const runningChildren = activeRunning || activeSubagent !== undefined ? 0 : teamBadge.running
   const conversationInputDisabled = subagentReadOnlyReason !== undefined
   const quoteSessionId = active?.id
   const quoteConnectionEpoch = state.connectionEpoch
@@ -346,7 +355,9 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
   )
   const readConnectionSettings = useCallback(() => store.readSettings(), [store])
   const startCli = useCallback(() => store.configureConnection('local'), [store])
-  const showTimelineNavigation = conversationView === 'chat' && timelineNavigationOpen
+  const hasTeamTab = state.subagents.entries.length > 0
+  const effectiveConversationView = conversationView === 'team' && !hasTeamTab ? 'chat' : conversationView
+  const showTimelineNavigation = effectiveConversationView === 'chat' && timelineNavigationOpen
   const timelineNavigationId = 'dsh-conversation-timeline-navigation'
   const [retryTarget, setRetryTarget] = useState<{ sessionKey: string; id: string }>()
   const timelineOnOpenRetry = useCallback(
@@ -769,13 +780,13 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
                         id={CONVERSATION_VIEW_IDS.chat.tab}
                         data-conversation-view="chat"
                         className={`dsh-conversation__view-tab${
-                          conversationView === 'chat' ? ' dsh-conversation__view-tab--active' : ''
+                          effectiveConversationView === 'chat' ? ' dsh-conversation__view-tab--active' : ''
                         }`}
                         type="button"
                         role="tab"
-                        aria-selected={conversationView === 'chat'}
+                        aria-selected={effectiveConversationView === 'chat'}
                         aria-controls={CONVERSATION_VIEW_IDS.chat.panel}
-                        tabIndex={conversationView === 'chat' ? 0 : -1}
+                        tabIndex={effectiveConversationView === 'chat' ? 0 : -1}
                         onKeyDown={(event) => {
                           setRetryTarget(undefined)
                           onConversationTabKeyDown(event)
@@ -791,13 +802,15 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
                         id={CONVERSATION_VIEW_IDS.trajectory.tab}
                         data-conversation-view="trajectory"
                         className={`dsh-conversation__view-tab${
-                          conversationView === 'trajectory' ? ' dsh-conversation__view-tab--active' : ''
+                          effectiveConversationView === 'trajectory'
+                            ? ' dsh-conversation__view-tab--active'
+                            : ''
                         }`}
                         type="button"
                         role="tab"
-                        aria-selected={conversationView === 'trajectory'}
+                        aria-selected={effectiveConversationView === 'trajectory'}
                         aria-controls={CONVERSATION_VIEW_IDS.trajectory.panel}
-                        tabIndex={conversationView === 'trajectory' ? 0 : -1}
+                        tabIndex={effectiveConversationView === 'trajectory' ? 0 : -1}
                         onKeyDown={(event) => {
                           setRetryTarget(undefined)
                           onConversationTabKeyDown(event)
@@ -809,17 +822,41 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
                       >
                         {t('app.trajectory')}
                       </button>
-                      {<TabUnderline activeTabId={CONVERSATION_VIEW_IDS[conversationView].tab} />}
+                      {hasTeamTab ? (
+                        <button
+                          id={CONVERSATION_VIEW_IDS.team.tab}
+                          data-conversation-view="team"
+                          className={`dsh-conversation__view-tab${
+                            effectiveConversationView === 'team' ? ' dsh-conversation__view-tab--active' : ''
+                          }`}
+                          type="button"
+                          role="tab"
+                          aria-selected={effectiveConversationView === 'team'}
+                          aria-controls={CONVERSATION_VIEW_IDS.team.panel}
+                          tabIndex={effectiveConversationView === 'team' ? 0 : -1}
+                          onKeyDown={(event) => {
+                            setRetryTarget(undefined)
+                            onConversationTabKeyDown(event)
+                          }}
+                          onClick={() => {
+                            setRetryTarget(undefined)
+                            setConversationView('team')
+                          }}
+                        >
+                          <span>{t('app.team')}</span>
+                          {teamBadge.total > 0 ? (
+                            <span
+                              className="dsh-conversation__view-tab-count"
+                              data-running={teamBadge.running > 0 ? 'true' : undefined}
+                              aria-hidden="true"
+                            >
+                              {teamBadge.total}
+                            </span>
+                          ) : null}
+                        </button>
+                      ) : null}
+                      {<TabUnderline activeTabId={CONVERSATION_VIEW_IDS[effectiveConversationView].tab} />}
                     </div>
-                    <SubagentDrawer
-                      key={`${state.connectionEpoch}:${active.id}`}
-                      parentSessionId={active.id}
-                      catalog={state.subagents}
-                      summaries={state.sessions}
-                      followUpWithoutLiveParent={state.subagentFollowUpWithoutLiveParent === true}
-                      onLoadChildren={store.loadSubagentChildren}
-                      onOpenChild={subagentOnOpen}
-                    />
                     <GoalsTasksStrip
                       key={active.id}
                       goals={state.goals}
@@ -861,7 +898,7 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
                       }}
                     />
                   )}
-                  {conversationView === 'chat' ? (
+                  {effectiveConversationView === 'chat' ? (
                     <Timeline
                       key={state.timelineResetKey ?? 0}
                       onOpenRetry={timelineOnOpenRetry}
@@ -930,6 +967,28 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
                             onGetChangeDetail: (changeId) => store.getChangeDetail(changeId),
                           }
                         : {})}
+                    />
+                  ) : effectiveConversationView === 'team' ? (
+                    <AgentTeamTopology
+                      key={`team:${state.connectionEpoch}:${active.id}`}
+                      panelId={CONVERSATION_VIEW_IDS.team.panel}
+                      panelLabelledBy={CONVERSATION_VIEW_IDS.team.tab}
+                      parentSessionId={active.id}
+                      parentTitle={activeSubagent?.label?.trim() || active.title}
+                      parentRunning={activeRunning}
+                      {...(active.modelLabel === undefined ? {} : { parentModelLabel: active.modelLabel })}
+                      catalog={state.subagents}
+                      summaries={state.sessions}
+                      projections={state.projections}
+                      timelineNodes={state.timeline.nodes}
+                      models={state.models}
+                      followUpWithoutLiveParent={state.subagentFollowUpWithoutLiveParent === true}
+                      onLoadChildren={store.loadSubagentChildren}
+                      {...(store.loadSubagentPreview === undefined
+                        ? {}
+                        : { onLoadPreview: store.loadSubagentPreview })}
+                      readCostBill={readCostBill}
+                      onOpenChild={subagentOnOpen}
                     />
                   ) : (
                     <TrajectoryView
