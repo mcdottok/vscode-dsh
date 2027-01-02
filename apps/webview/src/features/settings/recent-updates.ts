@@ -13,6 +13,52 @@ interface RecentUpdateGroup {
 /** Curated concise highlights for the latest releases shown in the What's New dialog. */
 export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
   {
+    version: '0.2.7',
+    groups: [
+      {
+        title: { zh: '智能体编队与费用联动', en: 'Agent Team topology and Cost Meter' },
+        highlights: {
+          zh: [
+            '新增「编队」主视图标签页，以带平滑父子连线的紧凑树形拓扑展示主控与多层级子智能体。单击节点原地展开模型、步数、缓存命中与任务进展详情，双击直接进入对应子智能体对话。',
+            '启用 dsh-cost-meter 后，编队视图会自动显示单节点与编队累计费用；对话中也可查看本轮费用、会话总额及按操作分类的费用估算，侧边栏用量卡片提前预加载。',
+            '开启智能体编队模式时，输入框模型选择器会在模型名与推理挡位之间显示编队图标并高亮推理挡位。',
+          ],
+          en: [
+            'Added a dedicated Team tab with a compact top-down topology graph and curved parent-child connectors. Click any node to expand model, step, cache, and progress details inline, or double-click to open that subagent chat.',
+            'With dsh-cost-meter enabled, Team nodes and the header display per-node and total costs alongside turn costs, session totals, category breakdowns, and preloaded sidebar summaries.',
+            'When Agent Teams is enabled, the composer model picker shows a team indicator icon and highlights the reasoning effort to match official DSH.',
+          ],
+        },
+      },
+      {
+        title: { zh: '界面偏好与侧栏体验', en: 'Preferences and sidebar' },
+        highlights: {
+          zh: [
+            '在「设置 → 常规 → 拓展偏好设置」中，可分别开关顶栏快捷会话切换按钮与时间线导航；会话侧栏支持拖动右边缘自由调节宽度（双击恢复默认）。',
+            '会话侧栏的「如何删除会话」改为锚定浮层卡片，输入框「完全权限」选择器改为与同栏一致的中性样式。',
+          ],
+          en: [
+            'Toggle the header session switcher button and timeline navigation independently under Settings → General → Extension preferences, and drag the session sidebar edge to resize it (double-click to reset).',
+            'Moved the delete-session help text into an anchored popover and aligned the Full Access picker with neutral toolbar styling.',
+          ],
+        },
+      },
+      {
+        title: { zh: '新版 DSH 与稳定性', en: 'Newer DSH and reliability' },
+        highlights: {
+          zh: [
+            '适配新版 DSH 原生永久删除并保留已释放的历史会话，旧版继续支持 Archive Manager。',
+            '改进长会话向上翻页，支持单条消息与插件列表局部重试，并隔离损坏记录和 DSH Desktop 侧边对话等暂不支持的来源。',
+          ],
+          en: [
+            'Added native permanent session deletion for newer DSH versions while preserving released sessions and keeping Archive Manager support for older hosts.',
+            'Improved upward paging in long conversations, added isolated retries for message and plugin list errors, and skipped corrupt records or unsupported origins such as DSH Desktop side conversations.',
+          ],
+        },
+      },
+    ],
+  },
+  {
     version: '0.2.6',
     groups: [
       {
@@ -120,69 +166,6 @@ export const RECENT_UPDATES: readonly RecentUpdateEntry[] = [
           en: [
             'Preview files and read-only diffs outside the workspace in local sessions. Replies use the DSH change list when available, and shared files wrap to fit the panel.',
             'Fixed failures and disconnects when opening large sessions. Your reading position is more stable when loading older messages, selecting the same session again, or finishing a reply.',
-          ],
-        },
-      },
-    ],
-  },
-  {
-    version: '0.2.4',
-    groups: [
-      {
-        title: { zh: '文件变更审阅', en: 'File change review' },
-        highlights: {
-          zh: [
-            '输入框上方新增「待审阅文件变更」条，点击可直接打开 VS Code 双栏对比，支持按文件或全部接受与拒绝。',
-            '自动记录写入前快照，拒绝变更时会核对文件内容，避免误覆盖后续手动编辑。',
-            '每轮回复底部新增「本轮变更摘要卡」，展开即可查看增删行数、打开宽屏对比或直接定位当前文件。',
-          ],
-          en: [
-            'Review live file edits from the collapsible Pending Changes bar above the composer, open native VS Code diffs, and accept or reject per file or all at once.',
-            'Automatic pre-edit snapshots verify file state before reverting so later manual edits are not overwritten.',
-            'Each reply with file edits now shows a collapsible Turn Changes card with line totals, wide diff view, inline preview, and quick file open.',
-          ],
-        },
-      },
-      {
-        title: { zh: '新增', en: 'New' },
-        highlights: {
-          zh: [
-            '支持一键「重启 DSH」并自动恢复连接，覆盖本地托管 CLI 与配合新版 dsh-vscode-connect 连接的 DSH Desktop，内置安装拦截与运行中任务确认保护。',
-            '插件市场新增国内 npm 镜像公开目录源与本地缓存复用，并支持按 24 小时发布等待期估算更新可用时间。',
-          ],
-          en: [
-            'Restart DSH with one click and reconnect automatically across extension-managed CLI and DSH Desktop (with the updated dsh-vscode-connect), protected against active installs, hot reloads, and running tasks.',
-            'Plugin Marketplace adds a China npm mirror catalog source, reuses local cache across restarts, and estimates update availability around the 24-hour release hold.',
-          ],
-        },
-      },
-      {
-        title: { zh: '优化', en: 'Improvements' },
-        highlights: {
-          zh: [
-            '加快启动引导与会话列表加载，工作区、未读状态与上次会话并行恢复，历史冷标题在后台异步补全。',
-            '优化插件管理布局：「检查更新」归位到已安装列表分组，「实验性插件」默认显示前 6 项并支持平滑展开，「已适配的插件」补充作者与 GitHub 链接。',
-            '插件市场后台刷新不再打断分类、排序或翻页，图标缺失时自动回退显示 GitHub 作者头像或名称缩写。',
-          ],
-          en: [
-            'Faster startup and session loading: workspaces, read status, and the previous session restore in parallel while older session titles backfill in the background.',
-            'Cleaner Plugins layout: moved Check for Updates into the Installed section, folded Experimental Plugins after the first 6 items with smooth expand/collapse, and added author links to Adapted Plugins.',
-            'Background marketplace refreshes no longer interrupt category, sort, or page switches, and missing icons fall back to GitHub owner avatars or initials.',
-          ],
-        },
-      },
-      {
-        title: { zh: '修复', en: 'Fixes' },
-        highlights: {
-          zh: [
-            '修复会话侧栏加载时当前工作区短暂掉入「其他工作区」的问题，并优化窄侧栏浮层抽屉遮挡引导文案的显示效果。',
-            '修复插件市场备用源缺少分类和排序指标、同名仓库遮挡 npm 插件及排序菜单遮挡标签页的问题。',
-            '插件操作条遇到短暂超时或断连时改为后台静默重试，不再在输入框上方弹出报错条，仅在连续失败时收口到顶部铃铛通知。',
-          ],
-          en: [
-            'Fixed current workspaces briefly appearing under Other Workspaces during startup loading, and softened background startup text behind the floating sidebar.',
-            'Fixed missing categories and sort metrics in fallback marketplace catalogs, duplicate repositories hiding npm plugins, and the sort menu overlapping tabs.',
-            'Transient plugin action bar read failures now retry silently with backoff instead of showing a banner above the composer; persistent failures route to the header bell notice.',
           ],
         },
       },
