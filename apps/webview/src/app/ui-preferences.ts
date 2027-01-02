@@ -14,7 +14,16 @@ export const THEME_PREFERENCE_STORAGE_KEY = 'dsh-webview-theme'
 export const THEME_PREFERENCE_OPTIONS: readonly ThemePreference[] = ['light', 'dark', 'system']
 export const DEFAULT_SHOW_THIRD_PARTY_PLUGIN_ENTRIES = true
 export const SHOW_THIRD_PARTY_PLUGIN_ENTRIES_STORAGE_KEY = 'dsh-webview-show-third-party-plugin-entries'
-const TIMELINE_NAVIGATION_STORAGE_KEY = 'dsh-webview-timeline-navigation'
+export const DEFAULT_SHOW_HEADER_SESSION_SWITCHER = true
+export const SHOW_HEADER_SESSION_SWITCHER_STORAGE_KEY = 'dsh-webview-show-header-session-switcher'
+export const DEFAULT_TIMELINE_NAVIGATION_OPEN = true
+export const TIMELINE_NAVIGATION_STORAGE_KEY = 'dsh-webview-timeline-navigation'
+export const DEFAULT_SIDEBAR_WIDTH = 280
+export const MIN_SIDEBAR_WIDTH = 220
+export const MAX_SIDEBAR_WIDTH = 520
+export const SIDEBAR_OVERLAY_MARGIN = 48
+export const SIDEBAR_DOCKED_CONTENT_MIN_WIDTH = 360
+export const SIDEBAR_WIDTH_STORAGE_KEY = 'dsh-webview-sidebar-width'
 export const DEFAULT_TRANSCRIPT_VIEW: TranscriptViewMode = 'standard'
 export const TRANSCRIPT_VIEW_OPTIONS: readonly TranscriptViewMode[] = [
   'compact',
@@ -285,17 +294,83 @@ export function rememberShowThirdPartyPluginEntries(
   }
 }
 
-export function readTimelineNavigationOpen(storage = browserStorage()): boolean {
+export function readShowHeaderSessionSwitcher(
+  storage: PreferenceStorage | undefined = browserStorage(),
+): boolean {
   try {
-    return storage?.getItem(TIMELINE_NAVIGATION_STORAGE_KEY) === 'true'
+    return storage?.getItem(SHOW_HEADER_SESSION_SWITCHER_STORAGE_KEY) !== 'false'
   } catch {
-    return false
+    return DEFAULT_SHOW_HEADER_SESSION_SWITCHER
   }
 }
 
-export function rememberTimelineNavigationOpen(open: boolean, storage = browserStorage()): void {
+export function rememberShowHeaderSessionSwitcher(
+  value: boolean,
+  storage: PreferenceStorage | undefined = browserStorage(),
+): void {
+  try {
+    storage?.setItem(SHOW_HEADER_SESSION_SWITCHER_STORAGE_KEY, String(value))
+  } catch {
+    // A restricted Webview storage area should not prevent changing the UI.
+  }
+}
+
+export function readTimelineNavigationOpen(
+  storage: PreferenceStorage | undefined = browserStorage(),
+): boolean {
+  try {
+    return storage?.getItem(TIMELINE_NAVIGATION_STORAGE_KEY) !== 'false'
+  } catch {
+    return DEFAULT_TIMELINE_NAVIGATION_OPEN
+  }
+}
+
+export function rememberTimelineNavigationOpen(
+  open: boolean,
+  storage: PreferenceStorage | undefined = browserStorage(),
+): void {
   try {
     storage?.setItem(TIMELINE_NAVIGATION_STORAGE_KEY, String(open))
+  } catch {
+    // A restricted Webview storage area should not prevent changing the UI.
+  }
+}
+
+export function maxSidebarWidthForViewport(viewportWidth: number | undefined, docked: boolean): number {
+  if (viewportWidth === undefined || !Number.isFinite(viewportWidth) || viewportWidth <= 0) {
+    return MAX_SIDEBAR_WIDTH
+  }
+  const reserve = docked ? SIDEBAR_DOCKED_CONTENT_MIN_WIDTH : SIDEBAR_OVERLAY_MARGIN
+  return Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, Math.floor(viewportWidth - reserve)))
+}
+
+export function clampSidebarWidth(
+  value: number,
+  options?: { readonly viewportWidth?: number | undefined; readonly docked?: boolean | undefined },
+): number {
+  if (!Number.isFinite(value)) return DEFAULT_SIDEBAR_WIDTH
+  const upper = maxSidebarWidthForViewport(options?.viewportWidth, options?.docked === true)
+  return Math.min(upper, Math.max(MIN_SIDEBAR_WIDTH, Math.round(value)))
+}
+
+export function readSidebarWidth(storage: PreferenceStorage | undefined = browserStorage()): number {
+  try {
+    const stored = storage?.getItem(SIDEBAR_WIDTH_STORAGE_KEY)
+    if (stored === null || stored === undefined || stored.trim() === '') return DEFAULT_SIDEBAR_WIDTH
+    const parsed = Number(stored)
+    if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_SIDEBAR_WIDTH
+    return clampSidebarWidth(parsed)
+  } catch {
+    return DEFAULT_SIDEBAR_WIDTH
+  }
+}
+
+export function rememberSidebarWidth(
+  value: number,
+  storage: PreferenceStorage | undefined = browserStorage(),
+): void {
+  try {
+    storage?.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(clampSidebarWidth(value)))
   } catch {
     // A restricted Webview storage area should not prevent changing the UI.
   }

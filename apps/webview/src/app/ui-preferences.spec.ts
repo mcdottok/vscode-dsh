@@ -5,8 +5,24 @@ import {
   CONVERSATION_FONT_SIZE_STORAGE_KEY,
   DEFAULT_SHOW_THIRD_PARTY_PLUGIN_ENTRIES,
   SHOW_THIRD_PARTY_PLUGIN_ENTRIES_STORAGE_KEY,
+  DEFAULT_SHOW_HEADER_SESSION_SWITCHER,
+  SHOW_HEADER_SESSION_SWITCHER_STORAGE_KEY,
+  DEFAULT_TIMELINE_NAVIGATION_OPEN,
+  TIMELINE_NAVIGATION_STORAGE_KEY,
+  DEFAULT_SIDEBAR_WIDTH,
+  MIN_SIDEBAR_WIDTH,
+  MAX_SIDEBAR_WIDTH,
+  SIDEBAR_WIDTH_STORAGE_KEY,
   readShowThirdPartyPluginEntries,
   rememberShowThirdPartyPluginEntries,
+  readShowHeaderSessionSwitcher,
+  rememberShowHeaderSessionSwitcher,
+  readTimelineNavigationOpen,
+  rememberTimelineNavigationOpen,
+  clampSidebarWidth,
+  maxSidebarWidthForViewport,
+  readSidebarWidth,
+  rememberSidebarWidth,
   readConversationFontSize,
   rememberConversationFontSize,
   legacyConversationFontSizePx,
@@ -260,6 +276,92 @@ describe('third-party plugin entries preference', () => {
     }
     expect(readShowThirdPartyPluginEntries(storage)).toBe(true)
     expect(() => rememberShowThirdPartyPluginEntries(false, storage)).not.toThrow()
+  })
+})
+
+describe('header session switcher and timeline navigation preferences', () => {
+  it('defaults both switches to enabled and persists toggling', () => {
+    const values = new Map<string, string>()
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        values.set(key, value)
+      },
+    }
+    expect(DEFAULT_SHOW_HEADER_SESSION_SWITCHER).toBe(true)
+    expect(DEFAULT_TIMELINE_NAVIGATION_OPEN).toBe(true)
+    expect(readShowHeaderSessionSwitcher(storage)).toBe(true)
+    expect(readTimelineNavigationOpen(storage)).toBe(true)
+
+    rememberShowHeaderSessionSwitcher(false, storage)
+    rememberTimelineNavigationOpen(false, storage)
+    expect(values.get(SHOW_HEADER_SESSION_SWITCHER_STORAGE_KEY)).toBe('false')
+    expect(values.get(TIMELINE_NAVIGATION_STORAGE_KEY)).toBe('false')
+    expect(readShowHeaderSessionSwitcher(storage)).toBe(false)
+    expect(readTimelineNavigationOpen(storage)).toBe(false)
+
+    rememberShowHeaderSessionSwitcher(true, storage)
+    rememberTimelineNavigationOpen(true, storage)
+    expect(readShowHeaderSessionSwitcher(storage)).toBe(true)
+    expect(readTimelineNavigationOpen(storage)).toBe(true)
+  })
+
+  it('tolerates invalid values and unavailable storage', () => {
+    const broken = {
+      getItem: (): string => {
+        throw new Error('storage unavailable')
+      },
+      setItem: (): void => {
+        throw new Error('storage unavailable')
+      },
+    }
+    expect(readShowHeaderSessionSwitcher(broken)).toBe(true)
+    expect(readTimelineNavigationOpen(broken)).toBe(true)
+    expect(() => rememberShowHeaderSessionSwitcher(false, broken)).not.toThrow()
+    expect(() => rememberTimelineNavigationOpen(false, broken)).not.toThrow()
+  })
+})
+
+describe('sidebar width preference', () => {
+  it('persists clamped widths and leaves margin room for docked and overlay viewports', () => {
+    const values = new Map<string, string>()
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        values.set(key, value)
+      },
+    }
+    expect(readSidebarWidth(storage)).toBe(DEFAULT_SIDEBAR_WIDTH)
+    rememberSidebarWidth(340.4, storage)
+    expect(values.get(SIDEBAR_WIDTH_STORAGE_KEY)).toBe('340')
+    expect(readSidebarWidth(storage)).toBe(340)
+
+    rememberSidebarWidth(999, storage)
+    expect(readSidebarWidth(storage)).toBe(MAX_SIDEBAR_WIDTH)
+    rememberSidebarWidth(100, storage)
+    expect(readSidebarWidth(storage)).toBe(MIN_SIDEBAR_WIDTH)
+
+    expect(maxSidebarWidthForViewport(900, true)).toBe(520)
+    expect(maxSidebarWidthForViewport(700, true)).toBe(340)
+    expect(maxSidebarWidthForViewport(360, false)).toBe(312)
+    expect(clampSidebarWidth(480, { viewportWidth: 700, docked: true })).toBe(340)
+    expect(clampSidebarWidth(480, { viewportWidth: 360, docked: false })).toBe(312)
+  })
+
+  it('falls back to default width on invalid or unavailable storage', () => {
+    for (const invalid of ['', '0', '-10', 'NaN', 'wide']) {
+      expect(readSidebarWidth({ getItem: () => invalid, setItem: () => {} })).toBe(DEFAULT_SIDEBAR_WIDTH)
+    }
+    const broken = {
+      getItem: (): string => {
+        throw new Error('storage unavailable')
+      },
+      setItem: (): void => {
+        throw new Error('storage unavailable')
+      },
+    }
+    expect(readSidebarWidth(broken)).toBe(DEFAULT_SIDEBAR_WIDTH)
+    expect(() => rememberSidebarWidth(320, broken)).not.toThrow()
   })
 })
 

@@ -57,6 +57,12 @@ export interface SettingsDrawerProps {
   /** Local Webview preference; defaults to showing registered third-party plugin entries. */
   readonly showThirdPartyPluginEntries?: boolean
   readonly onShowThirdPartyPluginEntriesChange?: (value: boolean) => void
+  /** Local Webview preference; defaults to showing the quick session switcher trigger in the top toolbar. */
+  readonly showHeaderSessionSwitcher?: boolean
+  readonly onShowHeaderSessionSwitcherChange?: (value: boolean) => void
+  /** Local Webview preference; defaults to showing the conversation timeline navigation rail. */
+  readonly showTimelineNavigation?: boolean
+  readonly onShowTimelineNavigationChange?: (value: boolean) => void
   readonly providers: readonly ModelProvider[]
   readonly models: readonly ModelDescriptor[]
   readonly onLoadSettings: () => Promise<ExtensionSettingsSummary | undefined>

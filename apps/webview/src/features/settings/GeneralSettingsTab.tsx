@@ -299,6 +299,44 @@ export function GeneralSettingsTab(input: GeneralSettingsTabProps): ReactElement
       </SettingCard>
       <SettingCard ariaLabel={t('settings.pluginSettings')} title={t('settings.pluginSettings')}>
         <SettingRow
+          title={t('settings.showHeaderSessionSwitcher.label')}
+          description={t('settings.showHeaderSessionSwitcher.hint')}
+          control={
+            <button
+              className="dsh-settings__switch"
+              type="button"
+              role="switch"
+              aria-label={t('settings.showHeaderSessionSwitcher.label')}
+              aria-checked={props.showHeaderSessionSwitcher ?? true}
+              disabled={props.onShowHeaderSessionSwitcherChange === undefined}
+              onClick={() => {
+                props.onShowHeaderSessionSwitcherChange?.(!(props.showHeaderSessionSwitcher ?? true))
+              }}
+            >
+              <span aria-hidden="true" />
+            </button>
+          }
+        />
+        <SettingRow
+          title={t('settings.showTimelineNavigation.label')}
+          description={t('settings.showTimelineNavigation.hint')}
+          control={
+            <button
+              className="dsh-settings__switch"
+              type="button"
+              role="switch"
+              aria-label={t('settings.showTimelineNavigation.label')}
+              aria-checked={props.showTimelineNavigation ?? true}
+              disabled={props.onShowTimelineNavigationChange === undefined}
+              onClick={() => {
+                props.onShowTimelineNavigationChange?.(!(props.showTimelineNavigation ?? true))
+              }}
+            >
+              <span aria-hidden="true" />
+            </button>
+          }
+        />
+        <SettingRow
           title={t('settings.showThirdPartyPluginEntries.label')}
           description={t('settings.showThirdPartyPluginEntries.hint')}
           control={

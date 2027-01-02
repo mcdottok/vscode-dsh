@@ -111,21 +111,30 @@ describe('DSH workspace navigation posture', () => {
     expect(within(untouched).getByText('Open to upgrade this conversation')).toBeDefined()
   })
 
-  it('shows Archive Manager installation help even when deletion is unavailable', () => {
-    renderDrawer({ canDeleteSessions: false })
+  it('shows Archive Manager installation help in an anchored popover even when deletion is unavailable', () => {
+    renderDrawer({ canDeleteSessions: false, presentation: 'sidebar', sidebarDocked: false })
 
     const help = screen.getByRole('button', { name: 'How to delete sessions' })
     const pluginName = '@michengai/dsh-archive-manager'
     expect(help.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('dialog', { name: 'How to delete sessions' })).toBeNull()
     expect(screen.queryByRole('link', { name: pluginName })).toBeNull()
 
     fireEvent.click(help)
     expect(help.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByRole('link', { name: pluginName }).getAttribute('href')).toBe(
+    const dialog = screen.getByRole('dialog', { name: 'How to delete sessions' })
+    expect(within(dialog).getByRole('link', { name: pluginName }).getAttribute('href')).toBe(
       'https://github.com/MichengAI/dsh-archive-manager',
     )
 
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(help.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('dialog', { name: 'How to delete sessions' })).toBeNull()
+    expect(screen.getByRole('navigation', { name: 'Sessions' })).toBeDefined()
+
     fireEvent.click(help)
+    const reopened = screen.getByRole('dialog', { name: 'How to delete sessions' })
+    fireEvent.click(within(reopened).getByRole('button', { name: 'Close' }))
     expect(help.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByRole('link', { name: pluginName })).toBeNull()
   })
@@ -1539,5 +1548,40 @@ describe('archived rows in the current workspace browser', () => {
     fireEvent.click(restore)
     await waitFor(() => expect(onRestore).toHaveBeenCalledTimes(2))
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('supports resizing the sidebar via pointer drag, keyboard, and double-click reset', () => {
+    const onSidebarWidthChange = vi.fn()
+    const onSidebarWidthCommit = vi.fn()
+    const onSidebarResizingChange = vi.fn()
+    renderDrawer({
+      presentation: 'sidebar',
+      sidebarDocked: true,
+      sidebarWidth: 280,
+      onSidebarWidthChange,
+      onSidebarWidthCommit,
+      onSidebarResizingChange,
+    })
+
+    const separator = screen.getByRole('separator', {
+      name: 'Drag to resize sidebar, double-click to reset width',
+    })
+    expect(separator.getAttribute('aria-valuenow')).toBe('280')
+
+    fireEvent.pointerDown(separator, { button: 0, clientX: 280 })
+    expect(onSidebarResizingChange).toHaveBeenCalledWith(true)
+    fireEvent.pointerMove(window, { clientX: 340 })
+    expect(onSidebarWidthChange).toHaveBeenCalledWith(340)
+    fireEvent.pointerUp(window)
+    expect(onSidebarResizingChange).toHaveBeenLastCalledWith(false)
+    expect(onSidebarWidthCommit).toHaveBeenCalledWith(340)
+
+    fireEvent.keyDown(separator, { key: 'ArrowRight' })
+    expect(onSidebarWidthChange).toHaveBeenLastCalledWith(296)
+    expect(onSidebarWidthCommit).toHaveBeenLastCalledWith(296)
+
+    fireEvent.doubleClick(separator)
+    expect(onSidebarWidthChange).toHaveBeenLastCalledWith(280)
+    expect(onSidebarWidthCommit).toHaveBeenLastCalledWith(280)
   })
 })

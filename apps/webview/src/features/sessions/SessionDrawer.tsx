@@ -15,6 +15,8 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactElement,
   type RefObject,
 } from 'react'
@@ -30,7 +32,14 @@ import { PopoverCard } from '../../components/common/PopoverCard.js'
 import { AnimatedDisclosure } from '../../components/common/AnimatedDisclosure.js'
 import { SelectMenu } from '../../components/common/SelectMenu.js'
 import { motionScale } from '../../app/motion.js'
+import {
+  DEFAULT_SIDEBAR_WIDTH,
+  MIN_SIDEBAR_WIDTH,
+  clampSidebarWidth,
+  maxSidebarWidthForViewport,
+} from '../../app/ui-preferences.js'
 import { useDismissibleLayer } from '../../components/common/useDismissibleLayer.js'
+import { useViewportMenuPosition } from '../../components/common/useViewportMenuPosition.js'
 import { Icon } from '../../ui/Icon.js'
 import { displaySessionTitle } from './session-title.js'
 import { DeleteSessionDialog, WorkspaceActionDialog, RenameDialog } from './session-drawer-dialogs.js'
@@ -95,6 +104,10 @@ export interface SessionDrawerProps {
   readonly onPluginPage?: (entry: PageEntry) => void
   readonly onAutomations?: () => void
   readonly sidebarDocked?: boolean | undefined
+  readonly sidebarWidth?: number | undefined
+  readonly onSidebarWidthChange?: ((width: number) => void) | undefined
+  readonly onSidebarWidthCommit?: ((width: number) => void) | undefined
+  readonly onSidebarResizingChange?: ((resizing: boolean) => void) | undefined
   readonly sidebarTriggerRef?: RefObject<HTMLButtonElement | null> | undefined
   readonly showTrigger?: boolean
   readonly fallbackFocusRef?: RefObject<HTMLButtonElement | null>
@@ -132,7 +145,10 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
   const sidebarPresentation = props.presentation === 'sidebar'
   const sidebarDocked = sidebarPresentation && props.sidebarDocked === true
   const displayWorkspaceName = (name: string): string => workspaceDisplayName(name, t)
-  const { onLoadArchived, onSearch } = props
+  const { onLoadArchived, onSearch, onSidebarWidthChange, onSidebarWidthCommit, onSidebarResizingChange } =
+    props
+  const [sidebarResizing, setSidebarResizing] = useState(false)
+  const sidebarResizeCleanupRef = useRef<(() => void) | undefined>(undefined)
   const [internalOpen, setInternalOpen] = useState(false)
   const [removingSessionId, setRemovingSessionId] = useState<string>()
   const [searchQuery, setSearchQuery] = useState('')
@@ -174,6 +190,8 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
   const renameInputRef = useRef<HTMLInputElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
+  const archiveHelpTriggerRef = useRef<HTMLButtonElement>(null)
+  const archiveHelpPanelRef = useRef<HTMLDivElement>(null)
   const renameDialogRef = useRef<HTMLFormElement>(null)
   const removeDialogRef = useRef<HTMLDivElement>(null)
   const deleteDialogRef = useRef<HTMLDivElement>(null)
@@ -182,6 +200,7 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
   const dialogTriggerRef = useRef<HTMLElement | null>(null)
   const panelId = useId()
   const archiveHelpId = `${panelId}-archive-help`
+  const archiveHelpTitleId = `${panelId}-archive-help-title`
   const archivedBodyId = `${panelId}-archived`
   const renameDialogId = useId()
   const isControlled = props.open !== undefined
@@ -242,6 +261,96 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
   const panelOpen = open || renderSidebar
   const panelIsSidebar = sidebarActive || sidebarClosing
   const showTrigger = props.showTrigger !== false
+  useEffect(() => {
+    if (!sidebarActive) sidebarResizeCleanupRef.current?.()
+    return () => {
+      sidebarResizeCleanupRef.current?.()
+    }
+  }, [sidebarActive])
+  const currentViewportWidth = typeof window === 'undefined' ? undefined : window.innerWidth
+  const sidebarMaxWidth = maxSidebarWidthForViewport(currentViewportWidth, sidebarDocked)
+  const currentSidebarWidth = clampSidebarWidth(props.sidebarWidth ?? DEFAULT_SIDEBAR_WIDTH, {
+    viewportWidth: currentViewportWidth,
+    docked: sidebarDocked,
+  })
+  const startSidebarResize = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>): void => {
+      if (event.button !== 0 || onSidebarWidthChange === undefined || typeof window === 'undefined') return
+      event.preventDefault()
+      event.stopPropagation()
+      sidebarResizeCleanupRef.current?.()
+      const panel = panelRef.current
+      const startX = event.clientX
+      const rtl = panel !== null && window.getComputedStyle(panel).direction === 'rtl'
+      const measured = panel?.getBoundingClientRect().width
+      const startWidth =
+        measured !== undefined && measured > 0 ? measured : (props.sidebarWidth ?? DEFAULT_SIDEBAR_WIDTH)
+      let latestWidth = clampSidebarWidth(startWidth, {
+        viewportWidth: window.innerWidth,
+        docked: sidebarDocked,
+      })
+      setSidebarResizing(true)
+      onSidebarResizingChange?.(true)
+      const onPointerMove = (moveEvent: PointerEvent): void => {
+        const rawDelta = moveEvent.clientX - startX
+        const delta = rtl ? -rawDelta : rawDelta
+        const nextWidth = clampSidebarWidth(startWidth + delta, {
+          viewportWidth: window.innerWidth,
+          docked: sidebarDocked,
+        })
+        latestWidth = nextWidth
+        onSidebarWidthChange(nextWidth)
+      }
+      let finished = false
+      const cleanup = (commit: boolean): void => {
+        if (finished) return
+        finished = true
+        sidebarResizeCleanupRef.current = undefined
+        window.removeEventListener('pointermove', onPointerMove)
+        window.removeEventListener('pointerup', onFinish)
+        window.removeEventListener('pointercancel', onFinish)
+        window.removeEventListener('blur', onFinish)
+        setSidebarResizing(false)
+        onSidebarResizingChange?.(false)
+        if (commit) onSidebarWidthCommit?.(latestWidth)
+      }
+      const onFinish = (): void => cleanup(true)
+      sidebarResizeCleanupRef.current = () => cleanup(false)
+      window.addEventListener('pointermove', onPointerMove)
+      window.addEventListener('pointerup', onFinish)
+      window.addEventListener('pointercancel', onFinish)
+      window.addEventListener('blur', onFinish)
+    },
+    [onSidebarResizingChange, onSidebarWidthChange, onSidebarWidthCommit, props.sidebarWidth, sidebarDocked],
+  )
+  const resetSidebarWidth = useCallback((): void => {
+    if (onSidebarWidthChange === undefined) return
+    const viewportWidth = typeof window === 'undefined' ? undefined : window.innerWidth
+    const nextWidth = clampSidebarWidth(DEFAULT_SIDEBAR_WIDTH, { viewportWidth, docked: sidebarDocked })
+    onSidebarWidthChange(nextWidth)
+    onSidebarWidthCommit?.(nextWidth)
+  }, [onSidebarWidthChange, onSidebarWidthCommit, sidebarDocked])
+  const onSidebarResizeKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+      if (onSidebarWidthChange === undefined) return
+      const panel = panelRef.current
+      const rtl =
+        panel !== null && typeof window !== 'undefined' && window.getComputedStyle(panel).direction === 'rtl'
+      const step = 16
+      let targetWidth: number | undefined
+      if (event.key === 'ArrowRight') targetWidth = currentSidebarWidth + (rtl ? -step : step)
+      else if (event.key === 'ArrowLeft') targetWidth = currentSidebarWidth + (rtl ? step : -step)
+      else if (event.key === 'Home') targetWidth = MIN_SIDEBAR_WIDTH
+      else if (event.key === 'End') targetWidth = sidebarMaxWidth
+      if (targetWidth === undefined) return
+      event.preventDefault()
+      const viewportWidth = typeof window === 'undefined' ? undefined : window.innerWidth
+      const nextWidth = clampSidebarWidth(targetWidth, { viewportWidth, docked: sidebarDocked })
+      onSidebarWidthChange(nextWidth)
+      onSidebarWidthCommit?.(nextWidth)
+    },
+    [currentSidebarWidth, onSidebarWidthChange, onSidebarWidthCommit, sidebarDocked, sidebarMaxWidth],
+  )
   useLayoutEffect(() => {
     if (!open || sidebarPresentation) return
     const panel = panelRef.current
@@ -386,18 +495,42 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
   // (and its search and scroll position) in place. The trigger belongs to the
   // layer as well: without it a real press (pointerdown then click) closes the
   // switcher on the pointerdown and the click toggles it straight back open.
+  const closeArchiveHelp = useCallback((): void => {
+    if (archiveHelpPanelRef.current?.contains(document.activeElement)) {
+      archiveHelpTriggerRef.current?.focus()
+    }
+    setArchiveHelpOpen(false)
+  }, [])
+  const archiveHelpPosition = useViewportMenuPosition({
+    open: panelOpen && archiveHelpOpen,
+    anchorRef: archiveHelpTriggerRef,
+    menuRef: archiveHelpPanelRef,
+    placement: 'below',
+    align: 'end',
+    fitHeight: true,
+  })
   useDismissibleLayer({
     open: open && !sidebarDocked,
     refs: [
       triggerRef,
       ...(props.sidebarTriggerRef === undefined ? [] : [props.sidebarTriggerRef]),
       panelRef,
+      archiveHelpPanelRef,
       renameDialogRef,
       removeDialogRef,
       deleteDialogRef,
     ],
     onDismiss: closeSwitcher,
     onEscape: closeSwitcherAndRefocus,
+  })
+  useDismissibleLayer({
+    open: panelOpen && archiveHelpOpen,
+    refs: [archiveHelpTriggerRef, archiveHelpPanelRef],
+    onDismiss: closeArchiveHelp,
+    onEscape: () => {
+      setArchiveHelpOpen(false)
+      archiveHelpTriggerRef.current?.focus()
+    },
   })
   useDismissibleLayer({
     open: renameTarget !== undefined,
@@ -1122,12 +1255,14 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
             </span>
             <div className="dsh-session-switcher__panel-actions">
               <button
+                ref={archiveHelpTriggerRef}
                 className="dsh-icon-button"
                 type="button"
                 aria-label={t('sessions.archiveHelp')}
                 title={t('sessions.archiveHelp')}
+                aria-haspopup="dialog"
                 aria-expanded={archiveHelpOpen}
-                aria-controls={archiveHelpId}
+                aria-controls={archiveHelpOpen ? archiveHelpId : undefined}
                 onClick={() => setArchiveHelpOpen((current) => !current)}
               >
                 <Icon name="help" />
@@ -1218,23 +1353,6 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
               </div>
             ) : null}
           </header>
-          <AnimatedDisclosure
-            id={archiveHelpId}
-            open={archiveHelpOpen}
-            className="dsh-session-switcher__archive-help"
-          >
-            <div className="dsh-session-switcher__archive-help-content">
-              <p>{t('sessions.archiveHelpInstall')}</p>
-              <a
-                href="https://github.com/MichengAI/dsh-archive-manager"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                @michengai/dsh-archive-manager
-              </a>
-              <p>{t('sessions.archiveHelpDelete')}</p>
-            </div>
-          </AnimatedDisclosure>
           <div className="dsh-session-switcher__search">
             <input
               type="search"
@@ -1509,8 +1627,71 @@ export const SessionDrawer = memo(function SessionDrawer(props: SessionDrawerPro
           {panelIsSidebar && props.accountFooter !== undefined ? (
             <SidebarAccountFooter {...props.accountFooter} />
           ) : null}
+          {panelIsSidebar && sidebarActive && onSidebarWidthChange !== undefined ? (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t('sessions.resizeSidebar')}
+              aria-valuemin={MIN_SIDEBAR_WIDTH}
+              aria-valuemax={sidebarMaxWidth}
+              aria-valuenow={currentSidebarWidth}
+              title={t('sessions.resizeSidebar')}
+              tabIndex={0}
+              className="dsh-session-switcher__resize-handle"
+              data-resizing={sidebarResizing ? 'true' : undefined}
+              onPointerDown={startSidebarResize}
+              onDoubleClick={resetSidebarWidth}
+              onKeyDown={onSidebarResizeKeyDown}
+            />
+          ) : null}
         </PopoverCard>
       ) : null}
+      {panelOpen && archiveHelpOpen && typeof document !== 'undefined'
+        ? createPortal(
+            <PopoverCard
+              ref={archiveHelpPanelRef}
+              id={archiveHelpId}
+              style={archiveHelpPosition}
+              className="dsh-session-switcher__archive-help-popover"
+              role="dialog"
+              aria-labelledby={archiveHelpTitleId}
+              tabIndex={-1}
+            >
+              <header className="dsh-session-switcher__archive-help-header">
+                <span className="dsh-session-switcher__archive-help-title">
+                  <Icon name="help" />
+                  <strong id={archiveHelpTitleId}>{t('sessions.archiveHelp')}</strong>
+                </span>
+                <button
+                  type="button"
+                  className="dsh-icon-button"
+                  aria-label={t('common.close')}
+                  title={t('common.close')}
+                  onClick={() => {
+                    setArchiveHelpOpen(false)
+                    archiveHelpTriggerRef.current?.focus()
+                  }}
+                >
+                  <Icon name="close" />
+                </button>
+              </header>
+              <div className="dsh-session-switcher__archive-help-body">
+                <p className="dsh-session-switcher__archive-help-lead">{t('sessions.archiveHelpDelete')}</p>
+                <p className="dsh-session-switcher__archive-help-note">{t('sessions.archiveHelpInstall')}</p>
+                <a
+                  className="dsh-session-switcher__archive-help-link"
+                  href="https://github.com/MichengAI/dsh-archive-manager"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span>@michengai/dsh-archive-manager</span>
+                  <Icon name="external-link" />
+                </a>
+              </div>
+            </PopoverCard>,
+            document.body,
+          )
+        : null}
       {renameTarget === undefined || typeof document === 'undefined'
         ? null
         : createPortal(

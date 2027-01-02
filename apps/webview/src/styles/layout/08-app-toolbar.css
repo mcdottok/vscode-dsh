@@ -109,6 +109,11 @@
   background: transparent;
 }
 
+.dsh-app-toolbar__history:has(> .dsh-session-switcher--headless),
+.dsh-app-toolbar .dsh-session-switcher--headless {
+  display: contents;
+}
+
 .dsh-app-toolbar .dsh-session-switcher__trigger-label,
 .dsh-app-toolbar .dsh-session-switcher__chevron,
 .dsh-app-toolbar .dsh-runtime-status__label,

@@ -2,7 +2,21 @@
  * Shared workbench styles. */
 :root .dsh-app {
   --dsh-focused-panel-radius: 16px;
-  --dsh-sidebar-width: 268px;
+  --dsh-sidebar-width: 280px;
+  --dsh-sidebar-min-width: 220px;
+  --dsh-sidebar-max-width: 520px;
+  --dsh-sidebar-overlay-margin: 48px;
+  --dsh-sidebar-docked-min-content: 360px;
+  --dsh-sidebar-overlay-width: min(
+    max(var(--dsh-sidebar-width), var(--dsh-sidebar-min-width)),
+    var(--dsh-sidebar-max-width),
+    calc(100vw - var(--dsh-sidebar-overlay-margin))
+  );
+  --dsh-sidebar-docked-width: min(
+    max(var(--dsh-sidebar-width), var(--dsh-sidebar-min-width)),
+    var(--dsh-sidebar-max-width),
+    calc(100vw - var(--dsh-sidebar-docked-min-content))
+  );
   --dsh-sidebar-motion-duration: calc(
     380ms * var(--dsh-motion-duration-factor, 1) * var(--dsh-motion-system-factor, 1)
   );
@@ -21,7 +35,13 @@
 
 :root
   .dsh-app:has(.dsh-session-switcher__panel--docked[data-sidebar-mode='docked'][data-sidebar-state='open']) {
-  padding-inline-start: calc(var(--dsh-sidebar-width) + var(--dsh-space-2));
+  padding-inline-start: calc(var(--dsh-sidebar-docked-width) + var(--dsh-space-2));
+}
+
+:root .dsh-app[data-sidebar-resizing='true'] {
+  transition: none;
+  user-select: none;
+  cursor: col-resize;
 }
 
 :root .dsh-app .dsh-conversation__topbar {
@@ -363,7 +383,7 @@
   position: fixed;
   z-index: 60;
   inset: 0 auto 0 0;
-  width: min(var(--dsh-sidebar-width), calc(100vw - 36px));
+  width: var(--dsh-sidebar-overlay-width);
   min-width: 0;
   max-width: calc(100vw - 24px);
   height: 100dvh;
@@ -378,6 +398,10 @@
   transition: transform var(--dsh-sidebar-motion);
 }
 
+:root .dsh-app[data-sidebar-resizing='true'] .dsh-session-switcher__panel--docked.dsh-popover-card {
+  transition: none;
+}
+
 :root .dsh-app .dsh-session-switcher__panel--docked.dsh-popover-card[data-sidebar-state='open'] {
   transform: none;
 }
@@ -388,8 +412,36 @@
 
 :root .dsh-app .dsh-session-switcher__panel--docked.dsh-popover-card[data-sidebar-mode='docked'] {
   z-index: 35;
-  width: var(--dsh-sidebar-width);
+  width: var(--dsh-sidebar-docked-width);
   box-shadow: none;
+}
+
+:root .dsh-app .dsh-session-switcher__resize-handle {
+  position: absolute;
+  z-index: 2;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 6px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+
+:root .dsh-app .dsh-session-switcher__resize-handle::after {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 2px;
+  background: var(--dsh-accent-line);
+  opacity: 0;
+  transition: opacity var(--dsh-motion-duration-fast) var(--dsh-motion-ease-standard);
+  content: '';
+}
+
+:root
+  .dsh-app
+  .dsh-session-switcher__resize-handle:is(:hover, :focus-visible, [data-resizing='true'])::after {
+  opacity: 1;
 }
 
 html[data-dsh-theme='light']
@@ -585,7 +637,7 @@ html[data-dsh-theme='system']:has(body.vscode-light)
 }
 
 :root .dsh-app .dsh-session-switcher__panel--docked .dsh-session-switcher__results {
-  padding: 2px 2px 12px 8px;
+  padding: 2px 6px 12px 8px;
   scrollbar-gutter: stable;
 }
 
@@ -718,7 +770,7 @@ html[data-dsh-theme='system']:has(body.vscode-light)
 :root
   .dsh-app
   .dsh-session-switcher__panel-actions
-  > :is(.dsh-icon-button, .dsh-button):is(:hover, :focus-visible) {
+  > :is(.dsh-icon-button, .dsh-button):is(:hover, :focus-visible, [aria-expanded='true']) {
   color: var(--dsh-text);
   background: var(--dsh-surface-hover);
 }

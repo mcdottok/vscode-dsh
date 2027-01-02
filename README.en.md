@@ -98,7 +98,7 @@ Under **Settings → General → Extension preferences**, you can turn off **Sho
 
 - **Session modes** — Newer DSH versions default to Agent mode. The composer hides the picker when Agent is the only choice. To use Legacy mode, enable it in the advanced session mode settings in DSH.
 - **Browse and search by workspace**: Group history by workspace, search titles across workspaces in batches, and hover or focus any row to see when it was last active.
-- **Conversation timeline**: Open the timeline rail from the chat toolbar to scan turns across the whole conversation and jump straight to earlier messages.
+- **Conversation timeline**: Shown on the right side of the chat by default so you can scan turns across the whole conversation and jump straight to earlier messages; toggle it anytime in **Settings → General → Extension preferences**.
 - **Permanent deletion**: Confirm deletion of active or archived conversations using native DSH support. Older hosts require a compatible [Archive Manager](https://github.com/MichengAI/dsh-archive-manager) plugin.
 - **Cost tracking** — Enable [DSH Cost Meter](https://github.com/han-1413141/dsh-cost-meter) to see daily spending, tokens, official balance and DeepSeek peak pricing in the session sidebar. Select both daily metrics in the plugin to see spending and tokens together.
 - **Plugin marketplace** — The extension caches the public catalog locally for filtering and sorting. When you open the marketplace, cached results between five minutes and 24 hours old appear while the catalog refreshes in the background. If the extension has no usable cache, it can read a public DSH marketplace snapshot from the last seven days on this machine. Select Refresh to request the latest catalog at any time.

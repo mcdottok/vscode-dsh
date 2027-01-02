@@ -1721,43 +1721,58 @@ describe('App connected rendering', () => {
     expect(document.activeElement).toBe(trajectory)
   })
 
-  it('restores the timeline toggle when returning to Chat and across app reloads', async () => {
-    currentStore = storeFor(connectedState(true))
+  it('controls timeline navigation and quick session switcher from Extension preferences and persists across reloads', async () => {
+    currentStore = storeFor({ ...connectedState(true), drawer: 'settings' })
     const view = render(<App />)
 
-    const button = await screen.findByRole<HTMLButtonElement>('button', { name: 'Timeline navigation' })
-    const chat = screen.getByRole('tab', { name: 'Chat' })
-    const trajectory = screen.getByRole('tab', { name: 'Trajectory' })
-    expect(chat.closest('[role="tablist"]')?.parentElement?.lastElementChild).toBe(button)
-    expect(button.getAttribute('aria-pressed')).toBe('false')
-    expect(screen.getByTestId('timeline').hasAttribute('data-navigation-id')).toBe(false)
-
-    fireEvent.click(button)
-    expect(button.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.queryByRole('button', { name: 'Timeline navigation' })).toBeNull()
     expect(screen.getByTestId('timeline').getAttribute('data-navigation-id')).toBe(
-      button.getAttribute('aria-controls'),
+      'dsh-conversation-timeline-navigation',
     )
-    fireEvent.click(trajectory)
-    expect(button.disabled).toBe(true)
-    expect(button.getAttribute('aria-pressed')).toBe('false')
-    fireEvent.click(chat)
-    expect(button.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: /Switch session/i })).toBeDefined()
+
+    const preferences = await screen.findByRole('region', { name: 'Extension preferences' })
+    const timelineSwitch = within(preferences).getByRole('switch', { name: 'Show timeline navigation' })
+    const switcherSwitch = within(preferences).getByRole('switch', {
+      name: 'Show quick session switcher in toolbar',
+    })
+    expect(timelineSwitch.getAttribute('aria-checked')).toBe('true')
+    expect(switcherSwitch.getAttribute('aria-checked')).toBe('true')
+
+    fireEvent.click(timelineSwitch)
+    fireEvent.click(switcherSwitch)
+    expect(timelineSwitch.getAttribute('aria-checked')).toBe('false')
+    expect(switcherSwitch.getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByTestId('timeline').hasAttribute('data-navigation-id')).toBe(false)
+    expect(screen.queryByRole('button', { name: /Switch session/i })).toBeNull()
     view.unmount()
 
     const reloaded = render(<App />)
-    const restoredButton = screen.getByRole('button', { name: 'Timeline navigation' })
-    expect(restoredButton.getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByTestId('timeline').getAttribute('data-navigation-id')).toBe(
-      restoredButton.getAttribute('aria-controls'),
+    const reloadedPreferences = await screen.findByRole('region', { name: 'Extension preferences' })
+    expect(
+      within(reloadedPreferences)
+        .getByRole('switch', { name: 'Show timeline navigation' })
+        .getAttribute('aria-checked'),
+    ).toBe('false')
+    expect(
+      within(reloadedPreferences)
+        .getByRole('switch', { name: 'Show quick session switcher in toolbar' })
+        .getAttribute('aria-checked'),
+    ).toBe('false')
+    expect(screen.getByTestId('timeline').hasAttribute('data-navigation-id')).toBe(false)
+    expect(screen.queryByRole('button', { name: /Switch session/i })).toBeNull()
+
+    fireEvent.click(within(reloadedPreferences).getByRole('switch', { name: 'Show timeline navigation' }))
+    fireEvent.click(
+      within(reloadedPreferences).getByRole('switch', { name: 'Show quick session switcher in toolbar' }),
     )
-    fireEvent.click(restoredButton)
     reloaded.unmount()
 
     render(<App />)
-    expect(screen.getByRole('button', { name: 'Timeline navigation' }).getAttribute('aria-pressed')).toBe(
-      'false',
+    expect(screen.getByTestId('timeline').getAttribute('data-navigation-id')).toBe(
+      'dsh-conversation-timeline-navigation',
     )
-    expect(screen.getByTestId('timeline').hasAttribute('data-navigation-id')).toBe(false)
+    expect(screen.getByRole('button', { name: /Switch session/i })).toBeDefined()
   })
 
   it('does not render a duplicate in-webview settings trigger', () => {

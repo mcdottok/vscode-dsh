@@ -64,6 +64,13 @@ import {
   rememberThemePreference,
   readShowThirdPartyPluginEntries,
   rememberShowThirdPartyPluginEntries,
+  readShowHeaderSessionSwitcher,
+  rememberShowHeaderSessionSwitcher,
+  readTimelineNavigationOpen,
+  rememberTimelineNavigationOpen,
+  readSidebarWidth,
+  rememberSidebarWidth,
+  clampSidebarWidth,
   type ConversationFontSize,
   type ThemePreference,
 } from './app/ui-preferences.js'
@@ -143,8 +150,19 @@ const useAppControllerImpl = () => {
     dismissedRuntimeUpdateVersionFromStorage(),
   )
   const [modelPickerOpenRequest, setModelPickerOpenRequest] = useState(0)
+  const [showHeaderSessionSwitcher, setShowHeaderSessionSwitcherState] = useState<boolean>(() =>
+    readShowHeaderSessionSwitcher(),
+  )
+  const [timelineNavigationOpen, setTimelineNavigationOpenState] = useState<boolean>(() =>
+    readTimelineNavigationOpen(),
+  )
+  const [sidebarWidth, setSidebarWidthState] = useState<number>(() => readSidebarWidth())
+  const [sidebarResizing, setSidebarResizing] = useState(false)
   const [sessionPresentation, setSessionPresentation] = useState<'popover' | 'sidebar'>('popover')
-  const sidebarAccountVisible = state.drawer === 'sessions' && sessionPresentation === 'sidebar'
+  const effectiveSessionPresentation: 'popover' | 'sidebar' = showHeaderSessionSwitcher
+    ? sessionPresentation
+    : 'sidebar'
+  const sidebarAccountVisible = state.drawer === 'sessions' && effectiveSessionPresentation === 'sidebar'
   useEffect(() => {
     if (
       state.accountLifecycleAvailable &&
@@ -250,6 +268,26 @@ const useAppControllerImpl = () => {
   const setShowThirdPartyPluginEntries = useCallback((next: boolean): void => {
     setShowThirdPartyPluginEntriesState(next)
     rememberShowThirdPartyPluginEntries(next)
+  }, [])
+
+  const setShowHeaderSessionSwitcher = useCallback((next: boolean): void => {
+    setShowHeaderSessionSwitcherState(next)
+    rememberShowHeaderSessionSwitcher(next)
+  }, [])
+
+  const setTimelineNavigationOpen = useCallback((next: boolean): void => {
+    setTimelineNavigationOpenState(next)
+    rememberTimelineNavigationOpen(next)
+  }, [])
+
+  const setSidebarWidth = useCallback((next: number): void => {
+    setSidebarWidthState(clampSidebarWidth(next))
+  }, [])
+
+  const commitSidebarWidth = useCallback((next: number): void => {
+    const clamped = clampSidebarWidth(next)
+    setSidebarWidthState(clamped)
+    rememberSidebarWidth(clamped)
   }, [])
 
   useLayoutEffect(() => {
@@ -673,11 +711,11 @@ const useAppControllerImpl = () => {
       .catch((reason: unknown) => setError(composerErrorMessage(reason, t, t('app.error.steerQueue'))))
   })
   const sessionOnOpenChange = useStableCallback((open: boolean): void => {
-    if (open) setSessionPresentation('popover')
+    if (open) setSessionPresentation(showHeaderSessionSwitcher ? 'popover' : 'sidebar')
     store.setDrawer(open ? 'sessions' : undefined)
   })
   const headerOnToggleSidebar = useStableCallback((): void => {
-    if (state.drawer === 'sessions' && sessionPresentation === 'sidebar') {
+    if (state.drawer === 'sessions' && effectiveSessionPresentation === 'sidebar') {
       store.setDrawer(undefined)
       return
     }
@@ -967,11 +1005,15 @@ const useAppControllerImpl = () => {
         directoryLoading={state.sessionDirectoryStatus === 'loading'}
         activeSessionId={state.activeSessionId}
         open={state.drawer === 'sessions'}
-        presentation={sessionPresentation}
+        presentation={effectiveSessionPresentation}
         sidebarDocked={wideSidebarViewport}
+        sidebarWidth={sidebarWidth}
+        onSidebarWidthChange={setSidebarWidth}
+        onSidebarWidthCommit={commitSidebarWidth}
+        onSidebarResizingChange={setSidebarResizing}
         sidebarTriggerRef={sidebarTriggerRef}
-        showTrigger
-        fallbackFocusRef={conversationActionsTriggerRef}
+        showTrigger={showHeaderSessionSwitcher}
+        fallbackFocusRef={showHeaderSessionSwitcher ? conversationActionsTriggerRef : sidebarTriggerRef}
         preferredWorkspaceId={state.pendingSession?.workspaceId}
         onOpenChange={sessionOnOpenChange}
         onOpen={sessionOnOpen}
@@ -1053,7 +1095,11 @@ const useAppControllerImpl = () => {
       state.permissions,
       state.questions,
       state.drawer,
-      sessionPresentation,
+      effectiveSessionPresentation,
+      showHeaderSessionSwitcher,
+      sidebarWidth,
+      setSidebarWidth,
+      commitSidebarWidth,
       wideSidebarViewport,
       state.sessions,
       state.sessionDirectoryStatus,
@@ -1243,8 +1289,10 @@ const useAppControllerImpl = () => {
     scheduleOnCloseLinkedSessionPreview,
     sessionControl,
     sessionOnOpenChange,
-    sidebarOpen: state.drawer === 'sessions' && sessionPresentation === 'sidebar',
+    sidebarOpen: state.drawer === 'sessions' && effectiveSessionPresentation === 'sidebar',
     sidebarDocked: wideSidebarViewport,
+    sidebarWidth,
+    sidebarResizing,
     sidebarTriggerRef,
     setConversationFontSize,
     setConversationView,
@@ -1264,6 +1312,10 @@ const useAppControllerImpl = () => {
     themePreference,
     showThirdPartyPluginEntries,
     setShowThirdPartyPluginEntries,
+    showHeaderSessionSwitcher,
+    setShowHeaderSessionSwitcher,
+    timelineNavigationOpen,
+    setTimelineNavigationOpen,
     timelineOnBranch,
     timelineOnFeedback,
     timelineOnFeedbackPrepare,

@@ -49,6 +49,10 @@ interface AppSettingsDrawerProps {
   readonly setConversationFontSize: DrawerProps['onConversationFontSizeChange']
   readonly showThirdPartyPluginEntries: boolean
   readonly setShowThirdPartyPluginEntries: NonNullable<DrawerProps['onShowThirdPartyPluginEntriesChange']>
+  readonly showHeaderSessionSwitcher: boolean
+  readonly setShowHeaderSessionSwitcher: NonNullable<DrawerProps['onShowHeaderSessionSwitcherChange']>
+  readonly showTimelineNavigation: boolean
+  readonly setShowTimelineNavigation: NonNullable<DrawerProps['onShowTimelineNavigationChange']>
   readonly readDshSettingsForUi: DrawerProps['onLoadDshSettings']
   readonly updateDshSettingFromDrawer: DrawerProps['onUpdateDshSetting']
   readonly unsetDshSettingFromDrawer: DrawerProps['onUnsetDshSetting']
@@ -73,6 +77,10 @@ export function AppSettingsDrawer({
   setConversationFontSize,
   showThirdPartyPluginEntries,
   setShowThirdPartyPluginEntries,
+  showHeaderSessionSwitcher,
+  setShowHeaderSessionSwitcher,
+  showTimelineNavigation,
+  setShowTimelineNavigation,
   readDshSettingsForUi,
   updateDshSettingFromDrawer,
   unsetDshSettingFromDrawer,
@@ -134,6 +142,10 @@ export function AppSettingsDrawer({
       onConversationFontSizeChange={setConversationFontSize}
       showThirdPartyPluginEntries={showThirdPartyPluginEntries}
       onShowThirdPartyPluginEntriesChange={setShowThirdPartyPluginEntries}
+      showHeaderSessionSwitcher={showHeaderSessionSwitcher}
+      onShowHeaderSessionSwitcherChange={setShowHeaderSessionSwitcher}
+      showTimelineNavigation={showTimelineNavigation}
+      onShowTimelineNavigationChange={setShowTimelineNavigation}
       providers={state.providers}
       models={state.models}
       onLoadSettings={() => store.readSettings()}

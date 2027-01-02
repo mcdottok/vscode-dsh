@@ -227,6 +227,10 @@ function drawerElement(
       onConversationFontSizeChange={vi.fn()}
       showThirdPartyPluginEntries
       onShowThirdPartyPluginEntriesChange={vi.fn()}
+      showHeaderSessionSwitcher
+      onShowHeaderSessionSwitcherChange={vi.fn()}
+      showTimelineNavigation
+      onShowTimelineNavigationChange={vi.fn()}
       onDiscoverModels={vi.fn().mockResolvedValue([])}
       onDiscoverCustomModels={vi.fn().mockResolvedValue([])}
       onConfigureSecret={vi.fn().mockResolvedValue(true)}
@@ -342,6 +346,44 @@ describe('SettingsDrawer', () => {
       expect.objectContaining({ payload: { change: { key: 'dragDrop', enabled: false } } }),
     )
   })
+  it('shows the quick session switcher and timeline navigation preferences and reports changes', async () => {
+    const onShowHeaderSessionSwitcherChange = vi.fn()
+    const onShowTimelineNavigationChange = vi.fn()
+    const view = renderDrawer({
+      onShowHeaderSessionSwitcherChange,
+      onShowTimelineNavigationChange,
+    })
+    const pluginSettings = await screen.findByRole('region', { name: 'Extension preferences' })
+    const switcherToggle = within(pluginSettings).getByRole('switch', {
+      name: 'Show quick session switcher in toolbar',
+    })
+    const timelineToggle = within(pluginSettings).getByRole('switch', {
+      name: 'Show timeline navigation',
+    })
+    expect(switcherToggle.getAttribute('aria-checked')).toBe('true')
+    expect(timelineToggle.getAttribute('aria-checked')).toBe('true')
+
+    fireEvent.click(switcherToggle)
+    fireEvent.click(timelineToggle)
+    expect(onShowHeaderSessionSwitcherChange).toHaveBeenNthCalledWith(1, false)
+    expect(onShowTimelineNavigationChange).toHaveBeenNthCalledWith(1, false)
+
+    view.rerender(
+      drawerElement({
+        showHeaderSessionSwitcher: false,
+        onShowHeaderSessionSwitcherChange,
+        showTimelineNavigation: false,
+        onShowTimelineNavigationChange,
+      }),
+    )
+    expect(switcherToggle.getAttribute('aria-checked')).toBe('false')
+    expect(timelineToggle.getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(switcherToggle)
+    fireEvent.click(timelineToggle)
+    expect(onShowHeaderSessionSwitcherChange).toHaveBeenNthCalledWith(2, true)
+    expect(onShowTimelineNavigationChange).toHaveBeenNthCalledWith(2, true)
+  })
+
   it('shows the local third-party plugin entry preference and reports both changes', async () => {
     const onShowThirdPartyPluginEntriesChange = vi.fn()
     const view = renderDrawer({ onShowThirdPartyPluginEntriesChange })

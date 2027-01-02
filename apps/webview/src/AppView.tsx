@@ -1,7 +1,15 @@
 import { DraftDestination } from './features/sessions/DraftDestination.js'
 import { SessionStartupView } from './features/sessions/SessionStartupView.js'
 import { ConversationBody } from './features/sessions/ConversationBody.js'
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactElement,
+} from 'react'
 import { motionScale } from './app/motion.js'
 import { AppErrorBoundary } from './features/errors/AppErrorBoundary.js'
 import { AppSettingsDrawer } from './features/settings/AppSettingsDrawer.js'
@@ -35,7 +43,6 @@ import type { OpenFileCandidate } from './app/store.js'
 import type { useAppController } from './AppController.js'
 import { CONVERSATION_VIEW_IDS } from './app/conversation-view-ids.js'
 import { addDraftQuote, sessionDraftKey } from './app/draft-store.js'
-import { readTimelineNavigationOpen, rememberTimelineNavigationOpen } from './app/ui-preferences.js'
 import { subagentComposerDetails } from './app/store/subagent.js'
 import { isSessionBellNotice } from './app/store/transcript-state.js'
 
@@ -132,17 +139,22 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
     sessionControl,
     sidebarDocked,
     sidebarOpen,
+    sidebarWidth,
+    sidebarResizing,
     sidebarTriggerRef,
     setConversationFontSize,
     setConversationView,
     setDismissedRuntimeUpdateVersion,
     setError,
     setExportOpen,
+    setShowHeaderSessionSwitcher,
     setShowThirdPartyPluginEntries,
     setThemePreference,
+    setTimelineNavigationOpen,
     setWelcomeVisible,
     settingsDrawerVersionKey,
     showDshEvents,
+    showHeaderSessionSwitcher,
     showThirdPartyPluginEntries,
     state,
     store,
@@ -151,6 +163,7 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
     subagentReadOnlyReason,
     t,
     themePreference,
+    timelineNavigationOpen,
     timelineOnBranch,
     timelineOnFeedback,
     timelineOnFeedbackPrepare,
@@ -333,7 +346,6 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
   )
   const readConnectionSettings = useCallback(() => store.readSettings(), [store])
   const startCli = useCallback(() => store.configureConnection('local'), [store])
-  const [timelineNavigationOpen, setTimelineNavigationOpen] = useState(readTimelineNavigationOpen)
   const showTimelineNavigation = conversationView === 'chat' && timelineNavigationOpen
   const timelineNavigationId = 'dsh-conversation-timeline-navigation'
   const [retryTarget, setRetryTarget] = useState<{ sessionKey: string; id: string }>()
@@ -512,6 +524,8 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
         className="dsh-app"
         data-dsh-theme={themePreference}
         data-has-compose-area={hasComposeArea ? 'true' : undefined}
+        data-sidebar-resizing={sidebarResizing ? 'true' : undefined}
+        style={{ '--dsh-sidebar-width': `${sidebarWidth}px` } as CSSProperties}
       >
         <AppHeader
           hideRuntimeStatus={guidingConnection}
@@ -562,6 +576,10 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
           setConversationFontSize={setConversationFontSize}
           showThirdPartyPluginEntries={showThirdPartyPluginEntries}
           setShowThirdPartyPluginEntries={setShowThirdPartyPluginEntries}
+          showHeaderSessionSwitcher={showHeaderSessionSwitcher}
+          setShowHeaderSessionSwitcher={setShowHeaderSessionSwitcher}
+          showTimelineNavigation={timelineNavigationOpen}
+          setShowTimelineNavigation={setTimelineNavigationOpen}
           readDshSettingsForUi={readDshSettingsForUi}
           updateDshSettingFromDrawer={updateDshSettingFromDrawer}
           unsetDshSettingFromDrawer={unsetDshSettingFromDrawer}
@@ -809,22 +827,6 @@ export function AppView(props: ReturnType<typeof useAppController>): ReactElemen
                       onUpdateGoal={goalOnUpdate}
                       onClearGoal={goalOnClear}
                     />
-                    <button
-                      type="button"
-                      className="dsh-icon-button dsh-conversation__timeline-toggle"
-                      aria-label={t('timeline.navigation')}
-                      aria-pressed={showTimelineNavigation}
-                      aria-controls={showTimelineNavigation ? timelineNavigationId : undefined}
-                      title={t('timeline.navigation')}
-                      disabled={conversationView !== 'chat'}
-                      onClick={() => {
-                        const open = !timelineNavigationOpen
-                        rememberTimelineNavigationOpen(open)
-                        setTimelineNavigationOpen(open)
-                      }}
-                    >
-                      <Icon name="timeline" />
-                    </button>
                   </div>
                   <SessionInspector
                     key={`${state.connectionEpoch}:${active.id}`}
